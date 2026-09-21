@@ -194,9 +194,9 @@ internal class TouchGestures(private val observer: TouchGesturesObserver) {
         gestureHoriz = map[get("gesture_horiz", R.string.pref_gesture_horiz_default)] ?: State.Down
         gestureVertLeft = map[get("gesture_vert_left", R.string.pref_gesture_vert_left_default)] ?: State.Down
         gestureVertRight = map[get("gesture_vert_right", R.string.pref_gesture_vert_right_default)] ?: State.Down
-        tapGestureLeft = map2[get("gesture_tap_left", R.string.pref_gesture_tap_left_default)]
-        tapGestureCenter = map2[get("gesture_tap_center", R.string.pref_gesture_tap_center_default)]
-        tapGestureRight = map2[get("gesture_tap_right", R.string.pref_gesture_tap_right_default)]
+        tapGestureLeft = map2[get("gesture_tap_left", R.string.pref_gesture_tap_left_default)] ?: PropertyChange.PlayPause
+        tapGestureCenter = map2[get("gesture_tap_center", R.string.pref_gesture_tap_center_default)] ?: PropertyChange.PlayPause
+        tapGestureRight = map2[get("gesture_tap_right", R.string.pref_gesture_tap_right_default)] ?: PropertyChange.PlayPause
     }
 
     fun onTouchEvent(e: MotionEvent): Boolean {

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="FilePickerTheme" parent="Theme.AppCompat">
+    <style name="FilePickerTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="fontFamily">@font/roboto_flex</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="nnf_separator_color">@color/primary</item>
 
         <!-- Set these to match your theme -->
@@ -22,6 +24,22 @@
     <style name="FilePickerTheme.AlertDialog" parent="Theme.AppCompat.Dialog.Alert">
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
+    </style>
+
+    <style name="CustomMaterialAlertDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="android:background">@color/gunmetal_elevated</item>
+        <item name="colorSurface">@color/gunmetal_elevated</item>
+        <item name="colorOnSurface">#FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="colorAccent">#FFFFFF</item>
+        <item name="colorPrimary">#FFFFFF</item>
+        <item name="buttonBarPositiveButtonStyle">@style/CustomMaterialDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/CustomMaterialDialogButton</item>
+    </style>
+
+    <style name="CustomMaterialDialogButton" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:textColor">#FFFFFF</item>
     </style>
 
     <!-- theme for player UI -->

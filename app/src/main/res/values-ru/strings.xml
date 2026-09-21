@@ -3,8 +3,8 @@
      them to be changed based on the locale and options. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Simple strings. -->
-    <string name="mpv_activity">mpv</string>
-    <string name="label_share_intent">Открыть в mpv</string>
+    <string name="mpv_activity">Zen Video</string>
+    <string name="label_share_intent">Открыть в Zen Video</string>
     <string name="title_activity_settings">Настройки</string>
     <string name="dialog_cancel">Отмена</string>
     <string name="dialog_save">Сохранить</string>
@@ -71,7 +71,7 @@
     <string name="pref_header_gestures">Жесты</string>
     <string name="pref_header_developer">Для разработчиков</string>
     <string name="pref_header_advanced">Дополнительные</string>
-    <string name="pref_header_about_mpv">О приложении mpv</string>
+    <string name="pref_header_about_mpv">About Zen Video</string>
 
     <string name="pref_default_file_manager_path_title">Путь файлового менеджера по умолчанию</string>
 
@@ -96,10 +96,10 @@
     <string name="pref_remember_brightness_summary">Восстанавливать ранее установленную яркость экрана при запуске mpv.</string>
 
     <string name="pref_new_intent_replace_title">Немедленное воспроизведение новых файлов</string>
-    <string name="pref_new_intent_replace_summary">При открытии новых файлов во время работы mpv в фоновом режиме будет создан новый список воспроизведения вместо добавления файлов в конец текущего.</string>
+    <string name="pref_new_intent_replace_summary">При открытии новых файлов во время работы Zen Video в фоновом режиме будет создан новый список воспроизведения вместо добавления файлов в конец текущего.</string>
 
     <string name="pref_auto_rotation_title">Ориентация экрана</string>
-    <string name="pref_auto_rotation_summary">Выбор альбомной или портретной ориентации, в которой mpv будет воспроизводить видео.</string>
+    <string name="pref_auto_rotation_summary">Выбор альбомной или портретной ориентации, в которой Zen Video будет воспроизводить видео.</string>
 
     <string name="pref_display_media_title_title">Показывать заголовок медиафайла</string>
     <string name="pref_display_media_title_summary">Если выбрано, над элементами управления будет отображаться название или имя файла видео. Для аудиофайлов будет всегда отображаться название, исполнитель и альбом.</string>

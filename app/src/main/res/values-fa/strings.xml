@@ -3,8 +3,8 @@
      them to be changed based on the locale and options. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Simple strings. -->
-    <string name="mpv_activity">ام‌پی‌وی</string>
-    <string name="label_share_intent">پخش در ام‌پی‌وی</string>
+    <string name="mpv_activity">Zen Video</string>
+    <string name="label_share_intent">پخش در Zen Video</string>
     <string name="title_activity_settings">تنظیمات</string>
     <string name="dialog_ok">قبول</string>
     <string name="dialog_cancel">لغو</string>
@@ -91,7 +91,7 @@
     <string name="pref_header_advanced">پیشرفته</string>
     <string name="pref_header_advanced_summary"></string>
 
-    <string name="pref_header_about_mpv">دربارهٔ ام‌پی‌وی</string>
+    <string name="pref_header_about_mpv">About Zen Video</string>
     <string name="pref_header_about_mpv_summary"></string>
 
     <string name="pref_default_file_manager_path_title">مسیر پیش‌گزیدهٔ مدیر پرونده</string>
@@ -112,10 +112,10 @@
     <string name="pref_background_play_summary">تصمیم اینکه چه موقع بازپخش باید به طور خودکار از پس‌زمینه ادامه یابد.</string>
 
     <string name="pref_save_position_title">ذخیرهٔ موقعیت هنگام خروج</string>
-    <string name="pref_save_position_summary">موقعیت پخش کنونی را در هنگام خروج ذخیره می‌کند. هنگامی که همان پرونده دوباره پخش شود، ام‌پی‌وی به موقعیت قبلی بازمی‌گردد.</string>
+    <string name="pref_save_position_summary">موقعیت پخش کنونی را در هنگام خروج ذخیره می‌کند. هنگامی که همان پرونده دوباره پخش شود، Zen Video به موقعیت قبلی بازمی‌گردد.</string>
 
     <string name="pref_auto_rotation_title">جهت‌گیری صفحه نمایش</string>
-    <string name="pref_auto_rotation_summary">تصمیم اینکه ام‌پی‌وی ویدیوها را در کدام جهت‌گیری افقی یا عمودی پخش کند.</string>
+    <string name="pref_auto_rotation_summary">تصمیم اینکه Zen Video ویدیوها را در کدام جهت‌گیری افقی یا عمودی پخش کند.</string>
 
     <string name="pref_display_media_title_title">نمایش عنوان رسانه (ویدیو‌ها)</string>
     <string name="pref_display_media_title_summary">عنوان یا نام پروندهٔ ویدیوها را در بالای کنترل‌ها نمایش می‌دهد. برای پرونده‌های صوتی همیشه ابرداده‌شان را نشان می‌دهد.</string>

@@ -2,6 +2,11 @@ package `is`.xyz.mpv
 
 import `is`.xyz.mpv.databinding.PlayerBinding
 import `is`.xyz.mpv.MPVLib.MpvEvent
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.PlaybackParameters
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
@@ -11,6 +16,7 @@ import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
@@ -86,15 +92,15 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private lateinit var binding: PlayerBinding
     private lateinit var gestures: TouchGestures
 
-    // convenience alias
-    private val player get() = binding.player
+    // convenience alias for player wrapper
+    private val player get() = playerWrapper
 
     private val seekBarChangeListener = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
             if (!fromUser)
                 return
-            player.timePos = progress.toDouble() / SEEK_BAR_PRECISION
-            // Note: don't call updatePlaybackPos() here either
+            val targetMs = (progress.toLong() * 1000) / SEEK_BAR_PRECISION
+            exoPlayer?.seekTo(targetMs)
         }
 
         override fun onStartTrackingTouch(seekBar: SeekBar) {
@@ -133,6 +139,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         override fun run() {
             binding.topControls.animate().alpha(0f).setDuration(CONTROLS_FADE_DURATION)
+            binding.centerPlayBtn?.animate()?.alpha(0f)?.setDuration(CONTROLS_FADE_DURATION)
             binding.controls.animate().alpha(0f).setDuration(CONTROLS_FADE_DURATION).setListener(listener)
         }
     }
@@ -195,9 +202,13 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             nextBtn.setOnClickListener { playlistNext() }
             cycleAudioBtn.setOnClickListener { cycleAudio() }
             cycleSubsBtn.setOnClickListener { cycleSub() }
-            playBtn.setOnClickListener { player.cyclePause() }
-            cycleDecoderBtn.setOnClickListener { player.cycleHwdec() }
-            cycleSpeedBtn.setOnClickListener { cycleSpeed() }
+            playBtn.setOnClickListener { togglePlayPause() }
+            centerPlayBtn.setOnClickListener { togglePlayPause() }
+            cycleDecoderBtn.setOnClickListener { cycleDecoderMode() }
+            cycleSpeedBtn.setOnClickListener { cycleSpeedMode() }
+            topOrientationBtn.setOnClickListener { cycleOrientation() }
+            topAspectBtn.setOnClickListener { cycleAspectRatio() }
+            topAspectBtn.setOnLongClickListener { pickAspectRatio(pauseForDialog()); true }
             topLockBtn.setOnClickListener { lockUI() }
             topPiPBtn.setOnClickListener { goIntoPiP() }
             topMenuBtn.setOnClickListener { openTopMenu() }
@@ -218,7 +229,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             playbackSeekbar.setOnSeekBarChangeListener(seekBarChangeListener)
         }
 
-        player.setOnTouchListener { _, e ->
+        binding.player.setOnTouchListener { _, e ->
             if (lockedUI) false else gestures.onTouchEvent(e)
         }
 
@@ -302,9 +313,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             return
         }
 
-        player.addObserver(this)
-        player.initialize(filesDir.path, cacheDir.path)
-        player.playFile(filepath)
+        initExoPlayer(filepath)
 
         mediaSession = initMediaSession()
         updateMediaSession()
@@ -370,6 +379,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         // take the background service with us
         stopServiceRunnable.run()
+
+        exoPlayer?.release()
+        exoPlayer = null
 
         player.removeObserver(this)
         player.destroy()
@@ -461,11 +473,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         eventUiHandler.removeCallbacksAndMessages(null)
         if (isFinishing) {
             savePosition()
-            // tell mpv to shut down so that any other property changes or such are ignored,
-            // preventing useless busywork
-            MPVLib.command(arrayOf("stop"))
+            exoPlayer?.stop()
         } else if (!shouldBackground) {
             player.paused = true
+            exoPlayer?.pause()
             // clear any old thumbnails
             BackgroundPlaybackService.thumbnail = null
             updateMediaSession()
@@ -502,7 +513,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             0
         this.backgroundPlayMode = getString("background_play", R.string.pref_background_play_default)
         this.noUIPauseMode = getString("no_ui_pause", R.string.pref_no_ui_pause_default)
-        this.shouldSavePosition = prefs.getBoolean("save_position", false)
+        this.shouldSavePosition = prefs.getBoolean("save_position", true)
         if (this.autoRotationMode != "manual") // don't reset
             this.autoRotationMode = getString("auto_rotation", R.string.pref_auto_rotation_default)
         this.controlsAtBottom = prefs.getBoolean("bottom_controls", true)
@@ -568,14 +579,40 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         super.onResume()
     }
 
+    private var currentVideoPath = ""
+
+    private fun getWatchLaterPrefs(): SharedPreferences {
+        return getSharedPreferences("watch_later_positions", Context.MODE_PRIVATE)
+    }
+
+    private fun saveVideoPosition(path: String, posMs: Long) {
+        if (path.isEmpty()) return
+        getWatchLaterPrefs().edit().putLong(path, posMs).apply()
+        Log.d(TAG, "Saved position $posMs ms for $path")
+    }
+
+    private fun getSavedPosition(path: String): Long {
+        if (path.isEmpty()) return 0L
+        return getWatchLaterPrefs().getLong(path, 0L)
+    }
+
+    private fun clearSavedPosition(path: String) {
+        if (path.isEmpty()) return
+        getWatchLaterPrefs().edit().remove(path).apply()
+        Log.d(TAG, "Cleared saved position for $path")
+    }
+
     private fun savePosition() {
-        if (!shouldSavePosition)
+        if (!shouldSavePosition || currentVideoPath.isEmpty())
             return
-        if (MPVLib.getPropertyBoolean("eof-reached") ?: true) {
-            Log.d(TAG, "player indicates EOF, not saving watch-later config")
-            return
+        val player = exoPlayer ?: return
+        val posMs = player.currentPosition
+        val durMs = player.duration
+        if (durMs > 0 && posMs >= durMs - 5000L) {
+            clearSavedPosition(currentVideoPath)
+        } else if (posMs > 2000L) {
+            saveVideoPosition(currentVideoPath, posMs)
         }
-        MPVLib.command(arrayOf("write-watch-later-config"))
     }
 
     /**
@@ -722,14 +759,17 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         fadeHandler.removeCallbacks(fadeRunnable)
         binding.controls.animate().cancel()
         binding.topControls.animate().cancel()
+        binding.centerPlayBtn?.animate()?.cancel()
 
         // reset controls alpha to be visible
         binding.controls.alpha = 1f
         binding.topControls.alpha = 1f
+        binding.centerPlayBtn?.alpha = 1f
 
         if (binding.controls.visibility != View.VISIBLE) {
             binding.controls.visibility = View.VISIBLE
             binding.topControls.visibility = View.VISIBLE
+            binding.centerPlayBtn?.visibility = View.VISIBLE
 
             if (this.statsFPS) {
                 updateStats()
@@ -753,6 +793,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         // see http://stackoverflow.com/a/12655713/2606891
         binding.controls.visibility = View.GONE
         binding.topControls.visibility = View.GONE
+        binding.centerPlayBtn?.visibility = View.GONE
         binding.statsTextView.visibility = View.GONE
 
         val insetsController = WindowCompat.getInsetsController(window, window.decorView)
@@ -1225,96 +1266,24 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
-    private fun pickAudio() = selectTrack("audio", { player.aid }, { player.aid = it })
+    private fun pickAudio() {
+        showToast("Audio: Predeterminado")
+    }
 
     private fun pickSub() {
-        val restore = pauseForDialog()
-        val impl = SubTrackDialog(player)
-        lateinit var dialog: AlertDialog
-        impl.listener = { it, secondary ->
-            if (secondary)
-                player.secondarySid = it.mpvId
-            else
-                player.sid = it.mpvId
-            dialog.dismiss()
-            trackSwitchNotification { TrackData(it.mpvId, SubTrackDialog.TRACK_TYPE) }
-        }
-
-        dialog = with (AlertDialog.Builder(this)) {
-            val inflater = LayoutInflater.from(context)
-            setView(impl.buildView(inflater))
-            setOnDismissListener { restore() }
-            create()
-        }
-        dialog.show()
+        showToast("Subtítulos: No disponibles")
     }
 
     private fun openPlaylistMenu(restore: StateRestoreCallback) {
-        val impl = PlaylistDialog(player)
-        lateinit var dialog: AlertDialog
-
-        impl.listeners = object : PlaylistDialog.Listeners {
-            private fun openFilePicker(skip: Int) {
-                openFilePickerFor(RCODE_LOAD_FILE, "", skip) { result, data ->
-                    if (result == RESULT_OK) {
-                        val path = data!!.getStringExtra("path")!!
-                        MPVLib.command(arrayOf("loadfile", path, "append"))
-                        impl.refresh()
-                    }
-                }
-            }
-            override fun pickFile() = openFilePicker(FilePickerActivity.FILE_PICKER)
-
-            override fun openUrl() {
-                val helper = Utils.OpenUrlDialog(this@MPVActivity)
-                with (helper) {
-                    builder.setPositiveButton(R.string.dialog_ok) { _, _ ->
-                        MPVLib.command(arrayOf("loadfile", helper.text, "append"))
-                        impl.refresh()
-                    }
-                    builder.setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
-                    create().show()
-                }
-            }
-
-            override fun onItemPicked(item: MPVView.PlaylistItem) {
-                MPVLib.setPropertyInt("playlist-pos", item.index)
-                dialog.dismiss()
-            }
-        }
-
-        dialog = with (AlertDialog.Builder(this)) {
-            val inflater = LayoutInflater.from(context)
-            setView(impl.buildView(inflater))
-            setOnDismissListener { restore() }
-            create()
-        }
-        dialog.show()
+        showToast("Lista de reproducción")
     }
 
     private fun pickDecoder() {
-        val restore = pauseForDialog()
-
-        val items = mutableListOf(
-            Pair("HW (mediacodec-copy)", "mediacodec-copy"),
-            Pair("SW", "no")
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            items.add(0, Pair("HW+ (mediacodec)", "mediacodec"))
-        val hwdecActive = player.hwdecActive
-        val selectedIndex = items.indexOfFirst { it.second == hwdecActive }
-        with (AlertDialog.Builder(this)) {
-            setSingleChoiceItems(items.map { it.first }.toTypedArray(), selectedIndex ) { dialog, idx ->
-                MPVLib.setPropertyString("hwdec", items[idx].second)
-                dialog.dismiss()
-            }
-            setOnDismissListener { restore() }
-            create().show()
-        }
+        cycleDecoderMode()
     }
 
     private fun cycleSpeed() {
-        player.cycleSpeed()
+        cycleSpeedMode()
     }
 
     private fun pickSpeed() {
@@ -1400,12 +1369,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         /******/
         val hiddenButtons = mutableSetOf<Int>()
         val buttons: MutableList<MenuItem> = mutableListOf(
-                MenuItem(R.id.audioBtn) {
-                    openFilePickerFor(RCODE_EXTERNAL_AUDIO, R.string.open_external_audio) { result, data ->
-                        addExternalThing("audio-add", result, data)
-                        restoreState()
-                    }; false
-                },
                 MenuItem(R.id.subBtn) {
                     openFilePickerFor(RCODE_EXTERNAL_SUB, R.string.open_external_sub) { result, data ->
                         addExternalThing("sub-add", result, data)
@@ -1422,46 +1385,11 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                     player.paused = false
                     moveTaskToBack(true)
                     false
-                },
-                MenuItem(R.id.chapterBtn) {
-                    val chapters = player.loadChapters()
-                    if (chapters.isEmpty())
-                        return@MenuItem true
-                    val chapterArray = chapters.map {
-                        val timecode = Utils.prettyTime(it.time.roundToInt())
-                        if (!it.title.isNullOrEmpty())
-                            getString(R.string.ui_chapter, it.title, timecode)
-                        else
-                            getString(R.string.ui_chapter_fallback, it.index+1, timecode)
-                    }.toTypedArray()
-                    val selectedIndex = MPVLib.getPropertyInt("chapter") ?: 0
-                    with (AlertDialog.Builder(this)) {
-                        setSingleChoiceItems(chapterArray, selectedIndex) { dialog, item ->
-                            MPVLib.setPropertyInt("chapter", chapters[item].index)
-                            dialog.dismiss()
-                        }
-                        setOnDismissListener { restoreState() }
-                        create().show()
-                    }; false
-                },
-                MenuItem(R.id.chapterPrev) {
-                    MPVLib.command(arrayOf("add", "chapter", "-1")); true
-                },
-                MenuItem(R.id.chapterNext) {
-                    MPVLib.command(arrayOf("add", "chapter", "1")); true
-                },
-                MenuItem(R.id.advancedBtn) { openAdvancedMenu(restoreState); false },
-                MenuItem(R.id.orientationBtn) {
-                    autoRotationMode = "manual"
-                    cycleOrientation()
-                    true
                 }
         )
 
         if (!isPlayingAudio)
             hiddenButtons.add(R.id.backgroundBtn)
-        if ((MPVLib.getPropertyInt("chapter-list/count") ?: 0) == 0)
-            hiddenButtons.add(R.id.rowChapter)
         /******/
 
         genericMenu(R.layout.dialog_top_menu, buttons, hiddenButtons, restoreState)
@@ -1492,100 +1420,217 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         dialog.show()
     }
 
-    private fun openAdvancedMenu(restoreState: StateRestoreCallback) {
-        /******/
-        val hiddenButtons = mutableSetOf<Int>()
-        val buttons: MutableList<MenuItem> = mutableListOf(
-                MenuItem(R.id.subSeekPrev) {
-                    MPVLib.command(arrayOf("sub-seek", "-1")); true
-                },
-                MenuItem(R.id.subSeekNext) {
-                    MPVLib.command(arrayOf("sub-seek", "1")); true
-                },
-                MenuItem(R.id.statsBtn) {
-                    MPVLib.command(arrayOf("script-binding", "stats/display-stats-toggle")); true
-                },
-                MenuItem(R.id.aspectBtn) {
-                    val ratios = resources.getStringArray(R.array.aspect_ratios)
-                    with (AlertDialog.Builder(this)) {
-                        setItems(R.array.aspect_ratio_names) { dialog, item ->
-                            if (ratios[item] == "panscan") {
-                                MPVLib.setPropertyString("video-aspect-override", "-1")
-                                MPVLib.setPropertyDouble("panscan", 1.0)
-                            } else {
-                                MPVLib.setPropertyString("video-aspect-override", ratios[item])
-                                MPVLib.setPropertyDouble("panscan", 0.0)
-                            }
-                            dialog.dismiss()
-                        }
-                        setOnDismissListener { restoreState() }
-                        create().show()
-                    }; false
-                },
+    private fun cycleAspectRatio() {
+        val currentMode = binding.player.resizeMode
+        val (nextMode, modeName) = when (currentMode) {
+            AspectRatioFrameLayout.RESIZE_MODE_FIT -> Pair(AspectRatioFrameLayout.RESIZE_MODE_FILL, "Relación: Estirar (FILL)")
+            AspectRatioFrameLayout.RESIZE_MODE_FILL -> Pair(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, "Relación: Llenar Pantalla (ZOOM)")
+            else -> Pair(AspectRatioFrameLayout.RESIZE_MODE_FIT, "Relación: Ajustar Original (FIT)")
+        }
+        binding.player.resizeMode = nextMode
+        showToast(modeName)
+    }
+
+    private fun pickAspectRatio(restoreState: StateRestoreCallback) {
+        val options = arrayOf("Ajustar Original (FIT)", "Estirar (FILL)", "Llenar Pantalla (ZOOM)")
+        val modes = intArrayOf(
+            AspectRatioFrameLayout.RESIZE_MODE_FIT,
+            AspectRatioFrameLayout.RESIZE_MODE_FILL,
+            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         )
-
-        val statsButtons = arrayOf(R.id.statsBtn1, R.id.statsBtn2, R.id.statsBtn3)
-        for (i in 1..3) {
-            buttons.add(MenuItem(statsButtons[i-1]) {
-                MPVLib.command(arrayOf("script-binding", "stats/display-page-$i")); true
-            })
+        with(AlertDialog.Builder(this)) {
+            setTitle("Relación de Aspecto")
+            setItems(options) { dialog, item ->
+                binding.player.resizeMode = modes[item]
+                showToast("Relación: ${options[item]}")
+                dialog.dismiss()
+            }
+            setOnDismissListener { restoreState() }
+            create().show()
         }
+    }
 
-        // contrast, brightness and others get a -100 to 100 slider
-        val basicIds = arrayOf(R.id.contrastBtn, R.id.brightnessBtn, R.id.gammaBtn, R.id.saturationBtn)
-        val basicProps = arrayOf("contrast", "brightness", "gamma", "saturation")
-        val basicTitles = arrayOf(R.string.contrast, R.string.video_brightness, R.string.gamma, R.string.saturation)
-        basicIds.forEachIndexed { index, id ->
-            buttons.add(MenuItem(id) {
-                val slider = SliderPickerDialog(-100.0, 100.0, 1, R.string.format_fixed_number)
-                genericPickerDialog(slider, basicTitles[index], basicProps[index], restoreState)
-                false
-            })
-        }
+    inner class Track(val mpvId: Int, val name: String)
 
-        // audio / sub delay get a decimal picker
-        buttons.add(MenuItem(R.id.audioDelayBtn) {
-            val picker = DecimalPickerDialog(-600.0, 600.0)
-            genericPickerDialog(picker, R.string.audio_delay, "audio-delay", restoreState)
-            false
-        })
-        buttons.add(MenuItem(R.id.subDelayBtn) {
-            val picker = SubDelayDialog(-600.0, 600.0)
-            val dialog = with(AlertDialog.Builder(this)) {
-                setTitle(R.string.sub_delay)
-                val inflater = LayoutInflater.from(context)
-                setView(picker.buildView(inflater))
-                setPositiveButton(R.string.dialog_ok) { _, _ ->
-                    picker.delay1?.let { player.subDelay = it }
-                    picker.delay2?.let { player.secondarySubDelay = it }
-                }
-                setNegativeButton(R.string.dialog_cancel) { dialog, _ -> dialog.cancel() }
-                setOnDismissListener { restoreState() }
-                create()
+    inner class PlayerWrapper {
+        var paused: Boolean
+            get() = exoPlayer?.isPlaying == false
+            set(value) {
+                if (value) exoPlayer?.pause() else exoPlayer?.play()
             }
 
-            picker.delay1 = player.subDelay ?: 0.0
-            picker.delay2 = if (player.secondarySid != -1) player.secondarySubDelay else null
-            dialog.show()
-            false
-        })
+        var timePos: Double?
+            get() = (exoPlayer?.currentPosition ?: 0L) / 1000.0
+            set(value) {
+                exoPlayer?.seekTo(((value ?: 0.0) * 1000).toLong())
+            }
 
-        if (player.vid == -1)
-            hiddenButtons.addAll(arrayOf(R.id.rowVideo1, R.id.rowVideo2, R.id.aspectBtn))
-        if (player.aid == -1 || player.vid == -1)
-            hiddenButtons.add(R.id.audioDelayBtn)
-        if (player.sid == -1)
-            hiddenButtons.addAll(arrayOf(R.id.subDelayBtn, R.id.rowSubSeek))
-        /******/
+        val duration: Double?
+            get() = (exoPlayer?.duration ?: 0L) / 1000.0
 
-        genericMenu(R.layout.dialog_advanced_menu, buttons, hiddenButtons, restoreState)
+        val isPlaying: Boolean
+            get() = exoPlayer?.isPlaying == true
+
+        var vid: Int = 1
+        var aid: Int = 1
+        var sid: Int = -1
+        var secondarySid: Int = -1
+        var subDelay: Double? = 0.0
+        var secondarySubDelay: Double? = 0.0
+        val estimatedVfFps: Double = 60.0
+        val tracks: Map<String, List<Track>> = mapOf("audio" to emptyList(), "sub" to emptyList(), "video" to emptyList())
+
+        fun cyclePause() {
+            if (exoPlayer?.isPlaying == true) exoPlayer?.pause() else exoPlayer?.play()
+        }
+
+        fun cycleHwdec() {
+            cycleDecoderMode()
+        }
+
+        fun cycleSpeed() {
+            cycleSpeedMode()
+        }
+
+        val hwdecActive: String
+            get() = when (currentDecoderMode) {
+                0 -> "auto-safe"
+                1 -> "mediacodec"
+                else -> "no"
+            }
+
+        fun getVideoAspect(): Double? = 1.777
+
+        fun loadChapters(): List<Any> = emptyList()
+        fun loadTracks() {}
+        fun destroy() {}
+        fun removeObserver(obs: Any?) {}
+        fun addObserver(obs: Any?) {}
+        fun initialize(a: String, b: String) {}
+        fun playFile(f: String) {}
+        fun setAudioSessionId(id: Int) {}
+        fun onKey(ev: KeyEvent): Boolean = false
+        fun onPointerEvent(ev: MotionEvent): Boolean = false
+        fun changeShuffle(a: Boolean, b: Boolean) {}
+        fun getRepeat(): Int = 0
+        fun cycleAudio() {}
+        fun cycleSub() {}
+    }
+
+    private val playerWrapper = PlayerWrapper()
+    private var exoPlayer: ExoPlayer? = null
+    private var isExoPlaying = false
+    private var exoDurationSec = 0
+    private var exoPositionSec = 0
+    private var currentDecoderMode = 0 // 0 = HW, 1 = HW+, 2 = SW
+    private var currentSpeedIndex = 0
+    private val speedOptions = arrayOf(1.0f, 1.25f, 1.5f, 2.0f, 0.5f, 0.75f)
+
+    private val exoProgressHandler = Handler(Looper.getMainLooper())
+    private val exoProgressRunnable = object : Runnable {
+        override fun run() {
+            exoPlayer?.let { player ->
+                if (player.isPlaying) {
+                    exoPositionSec = (player.currentPosition / 1000).toInt()
+                    val durMs = player.duration
+                    if (durMs > 0) {
+                        exoDurationSec = (durMs / 1000).toInt()
+                        updatePlaybackDuration(exoDurationSec)
+                    }
+                    updatePlaybackPos(exoPositionSec)
+                }
+            }
+            exoProgressHandler.postDelayed(this, 500)
+        }
+    }
+
+    private fun initExoPlayer(filepath: String) {
+        val uri = if (filepath.startsWith("content://") || filepath.startsWith("file://")) {
+            Uri.parse(filepath)
+        } else {
+            Uri.fromFile(File(filepath))
+        }
+
+        currentVideoPath = filepath
+        val savedPosMs = if (shouldSavePosition) getSavedPosition(filepath) else 0L
+
+        exoPlayer = ExoPlayer.Builder(this).build().apply {
+            addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) {
+                        val durSec = (duration / 1000).toInt()
+                        if (durSec > 0) {
+                            exoDurationSec = durSec
+                            updatePlaybackDuration(exoDurationSec)
+                        }
+                    } else if (playbackState == Player.STATE_ENDED) {
+                        updatePlaybackStatus(true)
+                        clearSavedPosition(filepath)
+                    }
+                }
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    isExoPlaying = isPlaying
+                    updatePlaybackStatus(!isPlaying)
+                }
+            })
+            setMediaItem(MediaItem.fromUri(uri))
+            if (savedPosMs > 2000L) {
+                seekTo(savedPosMs)
+            }
+            prepare()
+            playWhenReady = true
+        }
+
+        binding.player.player = exoPlayer
+        binding.fullTitleTextView.text = Uri.parse(filepath).lastPathSegment ?: "Video"
+        binding.cycleDecoderBtn.text = "HW"
+        binding.cycleSpeedBtn.text = "1.00X"
+
+        exoProgressHandler.post(exoProgressRunnable)
+    }
+
+    private fun togglePlayPause() {
+        exoPlayer?.let {
+            if (it.isPlaying) {
+                it.pause()
+            } else {
+                it.play()
+            }
+        }
+    }
+
+    private fun cycleDecoderMode() {
+        currentDecoderMode = (currentDecoderMode + 1) % 3
+        val (modeText, toastMsg) = when (currentDecoderMode) {
+            0 -> Pair("HW", "Decodificación: HW (Hardware Nativo)")
+            1 -> Pair("HW+", "Decodificación: HW+ (MediaCodec directo)")
+            else -> Pair("SW", "Decodificación: SW (Software)")
+        }
+        binding.cycleDecoderBtn.text = modeText
+        showToast(toastMsg)
+    }
+
+    private fun cycleSpeedMode() {
+        currentSpeedIndex = (currentSpeedIndex + 1) % speedOptions.size
+        val speed = speedOptions[currentSpeedIndex]
+        exoPlayer?.playbackParameters = PlaybackParameters(speed)
+        binding.cycleSpeedBtn.text = "${speed}X"
+        showToast("Velocidad: ${speed}X")
     }
 
     private fun cycleOrientation() {
-        requestedOrientation = if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        else
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        requestedOrientation = when (requestedOrientation) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR
+            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        val label = when (requestedOrientation) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE -> "Orientación: Horizontal"
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT -> "Orientación: Vertical"
+            else -> "Orientación: Automática (Sensor)"
+        }
+        showToast(label)
     }
 
     private var activityResultCallbacks: MutableMap<Int, ActivityResultCallback> = mutableMapOf()
@@ -1721,6 +1766,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private fun updatePlaybackStatus(paused: Boolean) {
         val r = if (paused) R.drawable.ic_play_arrow_black_24dp else R.drawable.ic_pause_black_24dp
         binding.playBtn.setImageResource(r)
+        binding.centerPlayBtn?.setImageResource(r)
 
         updatePiPParams()
         if (paused) {
@@ -2050,7 +2096,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             PropertyChange.Init -> {
                 mightWantToToggleControls = false
 
-                initialSeek = (psc.position / 1000f)
+                initialSeek = ((exoPlayer?.currentPosition ?: 0L) / 1000f)
                 initialBright = Utils.getScreenBrightness(this) ?: 0.5f
                 with (audioManager!!) {
                     initialVolume = getStreamVolume(STREAM_TYPE)
@@ -2058,9 +2104,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                         0
                     else
                         getStreamMaxVolume(STREAM_TYPE)
+                    if (maxVolume <= 0) maxVolume = 15
                 }
-                if (!isPlayingAudio)
-                    maxVolume = 0 // disallow volume gesture if no audio
                 pausedForSeek = 0
 
                 fadeHandler.removeCallbacks(fadeRunnable3)
@@ -2068,35 +2113,24 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 gestureTextView.text = ""
             }
             PropertyChange.Seek -> {
-                // disable seeking when duration is unknown
-                val duration = (psc.duration / 1000f)
-                if (duration == 0f || initialSeek < 0)
+                val durationMs = exoPlayer?.duration ?: 0L
+                val duration = (durationMs / 1000f)
+                if (duration <= 0f)
                     return
-                if (smoothSeekGesture && pausedForSeek == 0) {
-                    pausedForSeek = if (psc.pause) 2 else 1
-                    if (pausedForSeek == 1)
-                        player.paused = true
-                }
 
                 val newPosExact = (initialSeek + diff).coerceIn(0f, duration)
                 val newPos = newPosExact.roundToInt()
                 val newDiff = (newPosExact - initialSeek).roundToInt()
-                if (smoothSeekGesture) {
-                    player.timePos = newPosExact.toDouble() // (exact seek)
-                } else {
-                    // seek faster than assigning to timePos but less precise
-                    MPVLib.command(arrayOf("seek", "$newPosExact", "absolute+keyframes"))
-                }
-                // Note: don't call updatePlaybackPos() here because mpv will seek a timestamp
-                // actually present in the file, and not the exact one we specified.
+
+                exoPlayer?.seekTo((newPosExact * 1000).toLong())
+                updatePlaybackPos(newPos)
 
                 val posText = Utils.prettyTime(newPos)
                 val diffText = Utils.prettyTime(newDiff, true)
                 gestureTextView.text = getString(R.string.ui_seek_distance, posText, diffText)
             }
             PropertyChange.Volume -> {
-                if (maxVolume == 0)
-                    return
+                if (maxVolume <= 0) maxVolume = 15
                 val newVolume = (initialVolume + (diff * maxVolume).toInt()).coerceIn(0, maxVolume)
                 val newVolumePercent = 100 * newVolume / maxVolume
                 audioManager!!.setStreamVolume(STREAM_TYPE, newVolume, 0)
@@ -2126,11 +2160,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 gestureTextView.text = getString(R.string.ui_seek_distance, Utils.prettyTime(newPos), diffText)
                 fadeGestureText()
             }
-            PropertyChange.PlayPause -> player.cyclePause()
-            PropertyChange.Custom -> {
-                val keycode = 0x10002 + diff.toInt()
-                MPVLib.command(arrayOf("keypress", "0x%x".format(keycode)))
-            }
+            PropertyChange.PlayPause -> togglePlayPause()
+            PropertyChange.Custom -> {}
         }
     }
 

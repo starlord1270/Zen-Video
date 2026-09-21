@@ -13,6 +13,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
 
     <application
         android:allowBackup="true"
@@ -20,8 +23,8 @@
         android:requestLegacyExternalStorage="true"
         android:preserveLegacyExternalStorage="true"
         android:supportsRtl="true"
-        android:icon="@mipmap/mpv_launcher_icon"
-        android:roundIcon="@mipmap/mpv_launcher_icon"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:banner="@mipmap/ic_banner"
         android:label="@string/mpv_activity"
         android:appCategory="video"
@@ -233,13 +236,6 @@
             android:parentActivityName=".MainActivity"
             android:launchMode="singleTop"
             android:label="@string/title_activity_settings" />
-
-        <activity
-            android:name=".preferences.AboutActivity"
-            android:theme="@style/AppTheme.Preference"
-            android:parentActivityName=".preferences.PreferenceActivity"
-            android:launchMode="singleTop"
-            android:label="@string/pref_header_about_mpv" />
 
         <service
             android:name=".BackgroundPlaybackService"

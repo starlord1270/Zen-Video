@@ -3,8 +3,8 @@
      them to be changed based on the locale and options. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Simple strings. -->
-    <string name="mpv_activity">mpv</string>
-    <string name="label_share_intent">Reproducir en mpv</string>
+    <string name="mpv_activity">Zen Video</string>
+    <string name="label_share_intent">Reproducir en Zen Video</string>
     <string name="title_activity_settings">Ajustes</string>
     <string name="dialog_ok">Aceptar</string>
     <string name="dialog_cancel">Cancelar</string>
@@ -70,8 +70,13 @@
     <string name="action_external_storage">Almacenamiento externo</string>
     <string name="action_toggle_filter">Alternar filtro</string>
 
+    <string name="action_share">Compartir</string>
+    <string name="action_delete">Eliminar</string>
+
     <!-- Strings related to Settings -->
     <string name="pref_header_general">General</string>
+    <string name="pref_app_language_title">Idioma de la interfaz</string>
+    <string name="pref_app_language_summary">Seleccionar el idioma de la aplicación (Español, Inglés, Portugués, Ruso)</string>
     <string name="pref_header_video">Vídeo</string>
     <string name="pref_header_ui">Interfaz de usuario</string>
     <string name="pref_header_gestures">Gestos táctiles</string>
@@ -93,10 +98,10 @@
     <string name="pref_background_play_summary">Seleccione cuándo se debe reanudar automáticamente la reproducción en segundo plano</string>
 
     <string name="pref_save_position_title">Guardar posición al salir</string>
-    <string name="pref_save_position_summary">Recuerda la posición de reproducción actual al salir. Cuando el mismo archivo se reproduce de nuevo, mpv se desplazará a la posición anterior.</string>
+    <string name="pref_save_position_summary">Recuerda la posición de reproducción actual al salir. Cuando el mismo archivo se reproduce de nuevo, Zen Video se desplazará a la posición anterior.</string>
 
     <string name="pref_auto_rotation_title">Orientación de pantalla</string>
-    <string name="pref_auto_rotation_summary">Decida en qué orientación mpv reproducirá vídeos horizontales o verticales</string>
+    <string name="pref_auto_rotation_summary">Decida en qué orientación Zen Video reproducirá vídeos horizontales o verticales</string>
 
     <string name="pref_display_media_title_title">Mostrar título de multimedia (vídeos)</string>
     <string name="pref_display_media_title_summary">Muestra el título o el nombre de archivo de los vídeos encima de los controles. Los archivos de audio siempre mostrarán sus metadatos.</string>

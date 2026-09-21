@@ -3,8 +3,8 @@
      them to be changed based on the locale and options. -->
 <resources>
     <!-- Simple strings. -->
-    <string name="mpv_activity">mpv</string>
-    <string name="label_share_intent">在 mpv 中播放</string>
+    <string name="mpv_activity">Zen Video</string>
+    <string name="label_share_intent">在 Zen Video 中播放</string>
     <string name="title_activity_settings">设置</string>
     <string name="dialog_ok">确定</string>
     <string name="dialog_cancel">取消</string>
@@ -92,9 +92,9 @@
     <string name="pref_save_position_title">退出时保存位置</string>
     <string name="pref_save_position_summary">退出时记住当前播放位置。再次播放相同文件时，回到之前的位置。</string>
 
-    <string name="pref_new_intent_replace_summary">当 mpv 在后台时打开新文件后，直接替换当前播放列表而不是追加到播放列表。</string>
+    <string name="pref_new_intent_replace_summary">当 Zen Video 在后台时打开新文件后，直接替换当前播放列表而不是追加到播放列表。</string>
     <string name="pref_auto_rotation_title">屏幕方向</string>
-    <string name="pref_auto_rotation_summary">决定 mpv 以横向/纵向播放视频</string>
+    <string name="pref_auto_rotation_summary">决定 Zen Video 以横向/纵向播放视频</string>
 
     <string name="pref_display_media_title_title">显示媒体标题</string>
     <string name="pref_display_media_title_summary">如果选中将在控制栏上方显示媒体标题或文件名。音频文件将总是显示标题，艺术家和专辑。</string>
@@ -175,7 +175,7 @@
     <!-- File picker -->
     <string name="nnf_name">名称</string>
     <string name="nnf_permission_external_write_denied">未被准许访问文件系统权限</string>
-    <string name="pref_header_about_mpv">关于 mpv</string>
+    <string name="pref_header_about_mpv">About Zen Video</string>
     <string name="pref_material_you_theming_title">Material You</string>
     <string name="pref_remember_brightness_summary">启动播放器时恢复上次设定的屏幕亮度。</string>
     <string name="pref_new_intent_replace_title">立即播放新文件</string>

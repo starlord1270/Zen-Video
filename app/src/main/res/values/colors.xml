@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item name="primary" type="color">#722b72</item>
-    <item name="primary_dark" type="color">@color/primary</item>
-    <item name="accent" type="color">@color/primary</item>
+    <!-- Paleta Negro Mate Pólvora (Matte Gunmetal / Charcoal) -->
+    <color name="gunmetal_bg">#0F0F12</color>
+    <color name="gunmetal_card">#18181C</color>
+    <color name="gunmetal_elevated">#24242A</color>
+    <color name="gunmetal_border">#2E2E36</color>
+    
+    <item name="primary" type="color">#18181C</item>
+    <item name="primary_dark" type="color">#0F0F12</item>
+    <item name="accent" type="color">#6366F1</item>
+
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#94A3B8</color>
 
     <color name="tint_normal">#ffffff</color>
     <color name="tint_disabled">#3c3c3c</color>
@@ -16,8 +25,6 @@
 
     <color name="tint_seekbar_bg">#8A8A8A</color>
 
-    <!-- 12% black in LIGHT THEME -->
     <color name="nnf_light_separator_color">#1e000000</color>
-    <!-- 12% white in BLACK THEME -->
     <color name="nnf_dark_separator_color">#1effffff</color>
 </resources>

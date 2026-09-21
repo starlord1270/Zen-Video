@@ -3,7 +3,7 @@
      them to be changed based on the locale and options. -->
 <resources>
     <!-- Simple strings. -->
-    <string name="mpv_activity">mpv</string>
+    <string name="mpv_activity">Zen Video</string>
     <string name="title_activity_settings">Configurações</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Cancelar</string>
@@ -71,7 +71,7 @@
     <string name="pref_save_position_summary">Lembrar a posição atual de reprodução ao sair. Quando o mesmo arquivo for reproduzido novamente, retome da posição anterior.</string>
 
     <string name="pref_auto_rotation_title">Orientação da tela</string>
-    <string name="pref_auto_rotation_summary">Decida em qual orientação o mpv irá reproduzir vídeos, paisagem ou retrato</string>
+    <string name="pref_auto_rotation_summary">Decida em qual orientação o Zen Video irá reproduzir vídeos, paisagem ou retrato</string>
 
 
     <string name="pref_header_gestures">Gestos de toque</string>

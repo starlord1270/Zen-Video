@@ -3,8 +3,8 @@
      them to be changed based on the locale and options. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Simple strings. -->
-    <string name="mpv_activity">mpv</string>
-    <string name="label_share_intent">Odtwarzaj w mpv</string>
+    <string name="mpv_activity">Zen Video</string>
+    <string name="label_share_intent">Odtwarzaj w Zen Video</string>
     <string name="title_activity_settings">Ustawienia</string>
     <string name="dialog_ok">OK</string>
     <string name="dialog_cancel">Anuluj</string>
@@ -91,7 +91,7 @@
     <string name="pref_header_advanced">Zaawansowane</string>
     <string name="pref_header_advanced_summary"></string>
 
-    <string name="pref_header_about_mpv">Informacje o mpv</string>
+    <string name="pref_header_about_mpv">About Zen Video</string>
     <string name="pref_header_about_mpv_summary"></string>
 
     <string name="pref_default_file_manager_path_title">Domyślna ścieżka menedżera plików</string>
@@ -112,16 +112,16 @@
     <string name="pref_background_play_summary">Decyduj, kiedy odtwarzanie w tle ma zostać automatycznie wznowione.</string>
 
     <string name="pref_save_position_title">Zapisz pozycję po wyjściu</string>
-    <string name="pref_save_position_summary">Zapamiętaj bieżącą pozycję odtwarzania przy wyjściu. Kiedy ten sam plik zostanie odtworzony ponownie, mpv przejdzie do poprzedniej pozycji.</string>
+    <string name="pref_save_position_summary">Zapamiętaj bieżącą pozycję odtwarzania przy wyjściu. Kiedy ten sam plik zostanie odtworzony ponownie, Zen Video przejdzie do poprzedniej pozycji.</string>
 
     <string name="pref_remember_brightness_title">Zapamiętaj jasność ekranu</string>
     <string name="pref_remember_brightness_summary">Przywróć poprzednio ustawioną jasność ekranu po uruchomieniu odtwarzacza.</string>
 
     <string name="pref_new_intent_replace_title">Odtwórz nowe pliki natychmiast</string>
-    <string name="pref_new_intent_replace_summary">Podczas otwierania nowych plików, gdy mpv działa w tle, zastąp bieżącą listę odtwarzania zamiast dodawać pliki na jej końcu.</string>
+    <string name="pref_new_intent_replace_summary">Podczas otwierania nowych plików, gdy Zen Video działa w tle, zastąp bieżącą listę odtwarzania zamiast dodawać pliki na jej końcu.</string>
 
     <string name="pref_auto_rotation_title">Orientacja ekranu</string>
-    <string name="pref_auto_rotation_summary">Zdecyduj, w jakiej orientacji mpv będą odtwarzane filmy w orientacji poziomej czy pionowej.</string>
+    <string name="pref_auto_rotation_summary">Zdecyduj, w jakiej orientacji Zen Video będą odtwarzane filmy w orientacji poziomej czy pionowej.</string>
 
     <string name="pref_display_media_title_title">Wyświetl tytuł multimediów (wideo)</string>
     <string name="pref_display_media_title_summary">Wyświetlaj tytuł lub nazwę pliku wideo nad elementami sterującymi. Pliki dźwiękowe zawsze będą wyświetlać swoje metadane.</string>

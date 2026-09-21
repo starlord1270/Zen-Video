@@ -116,47 +116,6 @@ class PreferenceActivity : AppCompatActivity(),
     class GeneralPreference : PreferenceFragmentCompat() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             setPreferencesFromResource(R.xml.pref_general, rootKey)
-            // hide Material You on Android 11 or lower
-            preferenceManager.findPreference<Preference>("material_you_theming")?.isVisible =
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-        }
-    }
-
-    class VideoPreference : PreferenceFragmentCompat() {
-        override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-            setPreferencesFromResource(R.xml.pref_video, rootKey)
-        }
-    }
-
-    class UIPreference : PreferenceFragmentCompat() {
-        override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-            setPreferencesFromResource(R.xml.pref_ui, rootKey)
-            val packageManager = requireContext().packageManager
-            if (!packageManager.hasSystemFeature(PackageManager.FEATURE_SCREEN_PORTRAIT))
-                findPreference<Preference>("auto_rotation")?.isEnabled = false
-        }
-    }
-
-    class GesturePreference : PreferenceFragmentCompat() {
-        override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-            setPreferencesFromResource(R.xml.pref_gestures, rootKey)
-            val packageManager = requireContext().packageManager
-            if (!packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)) {
-                for (i in 0 until preferenceScreen.preferenceCount)
-                    preferenceScreen.getPreference(i).isEnabled = false
-            }
-        }
-    }
-
-    class DeveloperPreference : PreferenceFragmentCompat() {
-        override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-            setPreferencesFromResource(R.xml.pref_developer, rootKey)
-        }
-    }
-
-    class AdvancePreference : PreferenceFragmentCompat() {
-        override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-            setPreferencesFromResource(R.xml.pref_advanced, rootKey)
         }
     }
 }

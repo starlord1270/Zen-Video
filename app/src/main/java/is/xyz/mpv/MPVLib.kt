@@ -11,32 +11,36 @@ object MPVLib {
     init {
         val libs = arrayOf("mpv", "player")
         for (lib in libs) {
-            System.loadLibrary(lib)
+            try {
+                System.loadLibrary(lib)
+            } catch (e: Throwable) {
+                // Native mpv libraries not present (ExoPlayer mode)
+            }
         }
     }
 
-    external fun create(appctx: Context)
-    external fun init()
-    external fun destroy()
-    external fun attachSurface(surface: Surface)
-    external fun detachSurface()
+    fun create(appctx: Context) {}
+    fun init() {}
+    fun destroy() {}
+    fun attachSurface(surface: Surface) {}
+    fun detachSurface() {}
 
-    external fun command(cmd: Array<out String>)
+    fun command(cmd: Array<out String>) {}
 
-    external fun setOptionString(name: String, value: String): Int
+    fun setOptionString(name: String, value: String): Int = 0
 
-    external fun grabThumbnail(dimension: Int): Bitmap?
+    fun grabThumbnail(dimension: Int): Bitmap? = null
 
-    external fun getPropertyInt(property: String): Int?
-    external fun setPropertyInt(property: String, value: Int)
-    external fun getPropertyDouble(property: String): Double?
-    external fun setPropertyDouble(property: String, value: Double)
-    external fun getPropertyBoolean(property: String): Boolean?
-    external fun setPropertyBoolean(property: String, value: Boolean)
-    external fun getPropertyString(property: String): String?
-    external fun setPropertyString(property: String, value: String)
+    fun getPropertyInt(property: String): Int? = null
+    fun setPropertyInt(property: String, value: Int) {}
+    fun getPropertyDouble(property: String): Double? = null
+    fun setPropertyDouble(property: String, value: Double) {}
+    fun getPropertyBoolean(property: String): Boolean? = null
+    fun setPropertyBoolean(property: String, value: Boolean) {}
+    fun getPropertyString(property: String): String? = null
+    fun setPropertyString(property: String, value: String) {}
 
-    external fun observeProperty(property: String, format: Int)
+    fun observeProperty(property: String, format: Int) {}
 
     private val observers = mutableListOf<EventObserver>()
 

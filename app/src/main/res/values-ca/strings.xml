@@ -3,8 +3,8 @@
      them to be changed based on the locale and options. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <!-- Simple strings. -->
-    <string name="mpv_activity">mpv</string>
-    <string name="label_share_intent">Reprodueix a mpv</string>
+    <string name="mpv_activity">Zen Video</string>
+    <string name="label_share_intent">Reprodueix a Zen Video</string>
     <string name="title_activity_settings">Paràmetres</string>
     <string name="dialog_ok">Accepta</string>
     <string name="dialog_cancel">Cancel·la</string>
@@ -77,7 +77,7 @@
     <string name="pref_header_gestures">Gestos tàctils</string>
     <string name="pref_header_developer">Desenvolupador</string>
     <string name="pref_header_advanced">Avançat</string>
-    <string name="pref_header_about_mpv">Quant a mpv</string>
+    <string name="pref_header_about_mpv">About Zen Video</string>
 
     <string name="pref_default_file_manager_path_title">Camí per defecte del gestor de fitxers</string>
 	
@@ -97,10 +97,10 @@
     <string name="pref_background_play_summary">Decideix quan s\'ha de reprendre automàticament la reproducció en segon pla.</string>
     
     <string name="pref_save_position_title">Desa la posició en sortir</string>
-    <string name="pref_save_position_summary">Recorda la posició de reproducció actual en sortir. Quan es torni a reproduir el mateix fitxer mpv anirà a la posició desada.</string>
+    <string name="pref_save_position_summary">Recorda la posició de reproducció actual en sortir. Quan es torni a reproduir el mateix fitxer Zen Video anirà a la posició desada.</string>
 
     <string name="pref_auto_rotation_title">Orientació de pantalla</string>
-    <string name="pref_auto_rotation_summary">Decideix l\'orientació, horitzontal o vertical, en què mpv reproduirà els vídeos.</string>
+    <string name="pref_auto_rotation_summary">Decideix l\'orientació, horitzontal o vertical, en què Zen Video reproduirà els vídeos.</string>
     
     <string name="pref_display_media_title_title">Mostra el títol (del vídeo)</string>
     <string name="pref_display_media_title_summary">Mostra el títol o el nom del fitxer del vídeo sobre els controls. Els fitxers d\'àudio mostren sempre les seves metadades.</string>
