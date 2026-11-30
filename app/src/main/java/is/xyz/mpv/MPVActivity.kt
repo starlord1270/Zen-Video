@@ -4,8 +4,11 @@ import `is`.xyz.mpv.databinding.PlayerBinding
 import `is`.xyz.mpv.MPVLib.MpvEvent
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -231,8 +234,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         with (binding) {
             prevBtn.setOnClickListener { playlistPrev() }
             nextBtn.setOnClickListener { playlistNext() }
-            cycleAudioBtn.setOnClickListener { cycleAudio() }
-            cycleSubsBtn.setOnClickListener { cycleSub() }
             playBtn.setOnClickListener { togglePlayPause() }
             centerPlayBtn.setOnClickListener { togglePlayPause() }
             cycleDecoderBtn.setOnClickListener { cycleDecoderMode() }
@@ -251,9 +252,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 updatePlaybackDuration(psc.durationSec)
             }
 
-            cycleAudioBtn.setOnLongClickListener { pickAudio(); true }
             cycleSpeedBtn.setOnLongClickListener { pickSpeed(); true }
-            cycleSubsBtn.setOnLongClickListener { pickSub(); true }
             prevBtn.setOnLongClickListener { openPlaylistMenu(pauseForDialog()); true }
             nextBtn.setOnLongClickListener { openPlaylistMenu(pauseForDialog()); true }
             cycleDecoderBtn.setOnLongClickListener { pickDecoder(); true }
@@ -1741,62 +1740,143 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     @androidx.annotation.OptIn(UnstableApi::class)
-    private fun initExoPlayer(filepath: String) {
+    private fun buildRenderersFactory(mode: Int): DefaultRenderersFactory {
+        val factory = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+
+        val hardwareOnlySelector = MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+            val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+            if (mimeType.startsWith("video/", ignoreCase = true)) {
+                val hw = all.filter { isHardwareCodec(it) }
+                hw.ifEmpty { all }
+            } else {
+                all
+            }
+        }
+
+        val softwareOnlySelector = MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+            val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+            if (mimeType.startsWith("video/", ignoreCase = true)) {
+                val sw = all.filter { isSoftwareCodec(it) }
+                sw.ifEmpty { all }
+            } else {
+                all
+            }
+        }
+
+        return when (mode) {
+            1 -> factory // HW+: strict hardware MediaCodec + async buffer queueing
+                .forceEnableMediaCodecAsynchronousQueueing()
+                .setMediaCodecSelector(hardwareOnlySelector)
+            2 -> factory // SW: force software video decoders (c2.android.* / OMX.google.*)
+                .setMediaCodecSelector(softwareOnlySelector)
+            else -> factory // HW: standard hardware-preferred MediaCodec
+                .setMediaCodecSelector(MediaCodecSelector.DEFAULT)
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun isHardwareCodec(info: MediaCodecInfo): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            info.hardwareAccelerated
+        } else {
+            !isSoftwareCodec(info)
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun isSoftwareCodec(info: MediaCodecInfo): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            info.softwareOnly
+        } else {
+            info.name.startsWith("OMX.google.", ignoreCase = true) ||
+                info.name.startsWith("c2.android.", ignoreCase = true)
+        }
+    }
+
+    @androidx.annotation.OptIn(UnstableApi::class)
+    private fun createExoPlayerInstance(
+        filepath: String,
+        startPosMs: Long,
+        startWhenReady: Boolean
+    ): ExoPlayer {
         val uri = resolveMediaUri(filepath)
-
-        currentVideoPath = filepath
-        val savedPosMs = if (shouldSavePosition) getSavedPosition(filepath) else 0L
-        val activeEntry = playbackQueue.getOrNull(queueIndex)
-
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(5000, 15000, 200, 400)
             .build()
 
-        exoPlayer = ExoPlayer.Builder(this)
+        return ExoPlayer.Builder(this, buildRenderersFactory(currentDecoderMode))
             .setLoadControl(loadControl)
             .build()
             .apply {
                 setSeekParameters(SeekParameters.CLOSEST_SYNC)
                 addListener(object : Player.Listener {
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) {
-                        val durSec = (duration / 1000).toInt()
-                        if (durSec > 0) {
-                            exoDurationSec = durSec
-                            updatePlaybackDuration(exoDurationSec)
-                        }
-                    } else if (playbackState == Player.STATE_ENDED) {
-                        clearSavedPosition(currentVideoPath)
-                        if (autoplayEnabled && playbackQueue.size > 1 && queueIndex < playbackQueue.lastIndex) {
-                            val nextEntry = playbackQueue[queueIndex + 1]
-                            showToast("Siguiente: ${nextEntry.title}")
-                            loadQueueItem(queueIndex + 1)
-                        } else {
-                            updatePlaybackStatus(true)
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY) {
+                            val durSec = (duration / 1000).toInt()
+                            if (durSec > 0) {
+                                exoDurationSec = durSec
+                                updatePlaybackDuration(exoDurationSec)
+                            }
+                        } else if (playbackState == Player.STATE_ENDED) {
+                            clearSavedPosition(currentVideoPath)
+                            if (autoplayEnabled && playbackQueue.size > 1 && queueIndex < playbackQueue.lastIndex) {
+                                val nextEntry = playbackQueue[queueIndex + 1]
+                                showToast("Siguiente: ${nextEntry.title}")
+                                loadQueueItem(queueIndex + 1)
+                            } else {
+                                updatePlaybackStatus(true)
+                            }
                         }
                     }
-                }
 
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    isExoPlaying = isPlaying
-                    updatePlaybackStatus(!isPlaying)
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        isExoPlaying = isPlaying
+                        updatePlaybackStatus(!isPlaying)
+                    }
+                })
+                setMediaItem(MediaItem.fromUri(uri))
+                if (startPosMs > 2000L) {
+                    seekTo(startPosMs)
                 }
-            })
-            setMediaItem(MediaItem.fromUri(uri))
-            if (savedPosMs > 2000L) {
-                seekTo(savedPosMs)
+                playbackParameters = PlaybackParameters(speedOptions[currentSpeedIndex])
+                prepare()
+                playWhenReady = startWhenReady
             }
-            prepare()
-            playWhenReady = true
-        }
+    }
+
+    private fun initExoPlayer(filepath: String) {
+        currentDecoderMode = getDefaultSharedPreferences(applicationContext)
+            .getInt("decoder_mode", 0)
+            .coerceIn(0, 2)
+
+        currentVideoPath = filepath
+        val savedPosMs = if (shouldSavePosition) getSavedPosition(filepath) else 0L
+        val activeEntry = playbackQueue.getOrNull(queueIndex)
+
+        exoPlayer = createExoPlayerInstance(filepath, savedPosMs, startWhenReady = true)
 
         binding.player.player = exoPlayer
         binding.fullTitleTextView.text = activeEntry?.title?.ifEmpty { null }
             ?: (Uri.parse(filepath).lastPathSegment ?: "Video")
-        binding.cycleDecoderBtn.text = "HW"
-        binding.cycleSpeedBtn.text = "1.00X"
+        updateDecoderButton()
+        binding.cycleSpeedBtn.text = "${speedOptions[currentSpeedIndex]}X"
 
         exoProgressHandler.post(exoProgressRunnable)
+    }
+
+    private fun rebuildExoPlayerForDecoderMode() {
+        val filepath = currentVideoPath
+        if (filepath.isEmpty()) return
+        val previous = exoPlayer
+        val posMs = previous?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        val wasPlaying = previous?.isPlaying == true
+
+        binding.player.player = null
+        previous?.release()
+
+        exoPlayer = createExoPlayerInstance(filepath, posMs, startWhenReady = wasPlaying)
+        binding.player.player = exoPlayer
     }
 
     private fun togglePlayPause() {
@@ -1811,13 +1891,18 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
     private fun cycleDecoderMode() {
         currentDecoderMode = (currentDecoderMode + 1) % 3
-        val (modeText, toastMsg) = when (currentDecoderMode) {
-            0 -> Pair("HW", "Decodificación: HW (Hardware Nativo)")
-            1 -> Pair("HW+", "Decodificación: HW+ (MediaCodec directo)")
-            else -> Pair("SW", "Decodificación: SW (Software)")
+        getDefaultSharedPreferences(applicationContext).edit()
+            .putInt("decoder_mode", currentDecoderMode)
+            .apply()
+
+        val toastMsg = when (currentDecoderMode) {
+            0 -> "Decodificación: HW (Hardware Nativo)"
+            1 -> "Decodificación: HW+ (MediaCodec Directo)"
+            else -> "Decodificación: SW (Software)"
         }
-        binding.cycleDecoderBtn.text = modeText
+        updateDecoderButton()
         showToast(toastMsg)
+        rebuildExoPlayerForDecoderMode()
     }
 
     private fun cycleSpeedMode() {
@@ -1880,9 +1965,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     private fun updateAudioUI() {
-        val audioButtons = arrayOf(R.id.prevBtn, R.id.cycleAudioBtn, R.id.playBtn,
+        val audioButtons = arrayOf(R.id.prevBtn, R.id.playBtn,
                 R.id.cycleSpeedBtn, R.id.nextBtn)
-        val videoButtons = arrayOf(R.id.cycleAudioBtn, R.id.cycleSubsBtn, R.id.playBtn,
+        val videoButtons = arrayOf(R.id.playBtn,
                 R.id.cycleDecoderBtn, R.id.cycleSpeedBtn)
 
         val shouldUseAudioUI = isPlayingAudioOnly()
@@ -1986,9 +2071,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     private fun updateDecoderButton() {
-        binding.cycleDecoderBtn.text = when (player.hwdecActive) {
-            "mediacodec" -> "HW+"
-            "no" -> "SW"
+        binding.cycleDecoderBtn.text = when (currentDecoderMode) {
+            1 -> "HW+"
+            2 -> "SW"
             else -> "HW"
         }
     }

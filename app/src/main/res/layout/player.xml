@@ -164,22 +164,6 @@
                 android:orientation="horizontal">
 
                 <ImageButton
-                    android:id="@+id/cycleAudioBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:srcCompat="@drawable/round_audiotrack_24"
-                    app:tint="@color/tint_normal" />
-
-                <ImageButton
-                    android:id="@+id/cycleSubsBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    app:srcCompat="@drawable/round_subtitles_24"
-                    app:tint="@color/tint_normal" />
-
-                <ImageButton
                     android:id="@+id/playBtn"
                     style="?buttonBarButtonStyle"
                     android:layout_width="wrap_content"
