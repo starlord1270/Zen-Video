@@ -413,6 +413,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         // take the background service with us
         stopServiceRunnable.run()
 
+        exoProgressHandler.removeCallbacksAndMessages(null)
         exoPlayer?.release()
         exoPlayer = null
 
@@ -1765,9 +1766,12 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
 
         return when (mode) {
-            1 -> factory // HW+: strict hardware MediaCodec + async buffer queueing
-                .forceEnableMediaCodecAsynchronousQueueing()
-                .setMediaCodecSelector(hardwareOnlySelector)
+            1 -> { // HW+: strict hardware MediaCodec (+ async queueing on Android 12+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    factory.forceEnableMediaCodecAsynchronousQueueing()
+                }
+                factory.setMediaCodecSelector(hardwareOnlySelector)
+            }
             2 -> factory // SW: force software video decoders (c2.android.* / OMX.google.*)
                 .setMediaCodecSelector(softwareOnlySelector)
             else -> factory // HW: standard hardware-preferred MediaCodec
@@ -1835,9 +1839,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                         updatePlaybackStatus(!isPlaying)
                     }
                 })
-                setMediaItem(MediaItem.fromUri(uri))
                 if (startPosMs > 2000L) {
-                    seekTo(startPosMs)
+                    setMediaItem(MediaItem.fromUri(uri), startPosMs)
+                } else {
+                    setMediaItem(MediaItem.fromUri(uri))
                 }
                 playbackParameters = PlaybackParameters(speedOptions[currentSpeedIndex])
                 prepare()
@@ -1865,18 +1870,23 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         exoProgressHandler.post(exoProgressRunnable)
     }
 
+    private val decoderSwitchRunnable = Runnable {
+        rebuildExoPlayerForDecoderMode()
+    }
+
     private fun rebuildExoPlayerForDecoderMode() {
         val filepath = currentVideoPath
-        if (filepath.isEmpty()) return
+        if (filepath.isEmpty() || isFinishing || isDestroyed) return
         val previous = exoPlayer
         val posMs = previous?.currentPosition?.coerceAtLeast(0L) ?: 0L
-        val wasPlaying = previous?.isPlaying == true
+        val wasPlaying = previous?.playWhenReady == true
 
-        binding.player.player = null
+        previous?.stop()
         previous?.release()
 
-        exoPlayer = createExoPlayerInstance(filepath, posMs, startWhenReady = wasPlaying)
-        binding.player.player = exoPlayer
+        val newPlayer = createExoPlayerInstance(filepath, posMs, startWhenReady = wasPlaying)
+        exoPlayer = newPlayer
+        binding.player.player = newPlayer
     }
 
     private fun togglePlayPause() {
@@ -1902,7 +1912,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
         updateDecoderButton()
         showToast(toastMsg)
-        rebuildExoPlayerForDecoderMode()
+
+        exoProgressHandler.removeCallbacks(decoderSwitchRunnable)
+        exoProgressHandler.postDelayed(decoderSwitchRunnable, 200L)
     }
 
     private fun cycleSpeedMode() {
