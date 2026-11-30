@@ -1806,7 +1806,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     ): ExoPlayer {
         val uri = resolveMediaUri(filepath)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(5000, 15000, 200, 400)
+            .setBufferDurationsMs(5000, 15000, 450, 500)
             .build()
 
         return ExoPlayer.Builder(this, buildRenderersFactory(currentDecoderMode))
@@ -1881,7 +1881,6 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         val posMs = previous?.currentPosition?.coerceAtLeast(0L) ?: 0L
         val wasPlaying = previous?.playWhenReady == true
 
-        previous?.stop()
         previous?.release()
 
         val newPlayer = createExoPlayerInstance(filepath, posMs, startWhenReady = wasPlaying)
