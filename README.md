@@ -9,9 +9,16 @@ Designed for ultimate speed, minimalist UI, and battery efficiency, Zen Video pr
 
 ---
 
-### 📥 Direct Download
+### 🆕 New Version / Nueva Versión (`v1.1.0`)
 
-[**Click here to download the latest APK (app-default-release.apk)**](https://github.com/starlord1270/Zen-Video/releases/latest/download/app-default-release.apk)
+- [**Click here to download the new version / Descargar nueva versión v1.1.0 (app-default-release.apk)**](https://github.com/starlord1270/Zen-Video/releases/download/v1.1.0/app-default-release.apk)
+- [**Latest Release / Última versión directa (app-default-release.apk)**](https://github.com/starlord1270/Zen-Video/releases/latest/download/app-default-release.apk)
+
+**Novedades / What's New (`v1.1.0`):**
+- 🔄 Botón modular de escaneo de almacenamiento (`0%` → `100%`) con alerta verde `"Escaneo completado"`.
+- ☑️ Selección múltiple para **Reproducir**, **Compartir** o **Eliminar** varios videos en lote (borrado físico corregido en Android 10).
+- ▶️ Cola de reproducción automática por carpeta o selección, botones **Anterior/Siguiente**, panel rápido de cola y **Autoplay ON/OFF**.
+- 🎨 Mejora visual minimalista: mayor contraste por planos, pastillas de carpetas con borde plateado, miniaturas `16:9` con badge de resolución, controles flotantes redondeados en el reproductor y tipografía `Roboto Flex`.
 
 ---
 
