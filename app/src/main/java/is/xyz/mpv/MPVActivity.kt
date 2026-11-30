@@ -2,7 +2,10 @@ package `is`.xyz.mpv
 
 import `is`.xyz.mpv.databinding.PlayerBinding
 import `is`.xyz.mpv.MPVLib.MpvEvent
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -97,20 +100,44 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     // convenience alias for player wrapper
     private val player get() = playerWrapper
 
+    private var lastPreviewSeekTimeMs = 0L
+    private var pendingSeekBarTargetMs = -1L
+    private var resumeAfterSeekBar = false
+
     private val seekBarChangeListener = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
             if (!fromUser)
                 return
-            val targetMs = (progress.toLong() * 1000) / SEEK_BAR_PRECISION
-            exoPlayer?.seekTo(targetMs)
+            val targetMs = (progress.toLong() * 1000L) / SEEK_BAR_PRECISION
+            pendingSeekBarTargetMs = targetMs
+            binding.playbackPositionTxt.text = Utils.prettyTime((targetMs / 1000L).toInt())
+
+            val now = SystemClock.uptimeMillis()
+            if (now - lastPreviewSeekTimeMs >= PREVIEW_SEEK_THROTTLE_MS) {
+                lastPreviewSeekTimeMs = now
+                exoPlayer?.seekTo(targetMs)
+            }
         }
 
         override fun onStartTrackingTouch(seekBar: SeekBar) {
             userIsOperatingSeekbar = true
+            pendingSeekBarTargetMs = -1L
+            resumeAfterSeekBar = exoPlayer?.isPlaying == true
+            if (resumeAfterSeekBar) {
+                exoPlayer?.pause()
+            }
         }
 
         override fun onStopTrackingTouch(seekBar: SeekBar) {
             userIsOperatingSeekbar = false
+            if (pendingSeekBarTargetMs >= 0L) {
+                exoPlayer?.seekTo(pendingSeekBarTargetMs)
+                pendingSeekBarTargetMs = -1L
+            }
+            if (resumeAfterSeekBar) {
+                exoPlayer?.play()
+                resumeAfterSeekBar = false
+            }
             showControls() // re-trigger display timeout
         }
     }
@@ -1713,6 +1740,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         updatePlaylistButtons()
     }
 
+    @androidx.annotation.OptIn(UnstableApi::class)
     private fun initExoPlayer(filepath: String) {
         val uri = resolveMediaUri(filepath)
 
@@ -1720,8 +1748,16 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         val savedPosMs = if (shouldSavePosition) getSavedPosition(filepath) else 0L
         val activeEntry = playbackQueue.getOrNull(queueIndex)
 
-        exoPlayer = ExoPlayer.Builder(this).build().apply {
-            addListener(object : Player.Listener {
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(5000, 15000, 200, 400)
+            .build()
+
+        exoPlayer = ExoPlayer.Builder(this)
+            .setLoadControl(loadControl)
+            .build()
+            .apply {
+                setSeekParameters(SeekParameters.CLOSEST_SYNC)
+                addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_READY) {
                         val durSec = (duration / 1000).toInt()
@@ -2252,8 +2288,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private var initialBright = 0f
     private var initialVolume = 0
     private var maxVolume = 0
-    /** 0 = initial, 1 = paused, 2 = was already paused */
+    /** 0 = initial, 1 = paused for seek, 2 = was already paused */
     private var pausedForSeek = 0
+    private var pendingGestureSeekMs = -1L
 
     private fun fadeGestureText() {
         fadeHandler.removeCallbacks(fadeRunnable3)
@@ -2280,6 +2317,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                     if (maxVolume <= 0) maxVolume = 15
                 }
                 pausedForSeek = 0
+                pendingGestureSeekMs = -1L
 
                 fadeHandler.removeCallbacks(fadeRunnable3)
                 gestureTextView.visibility = View.VISIBLE
@@ -2291,11 +2329,26 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 if (duration <= 0f)
                     return
 
+                if (pausedForSeek == 0) {
+                    pausedForSeek = if (exoPlayer?.isPlaying == true) {
+                        exoPlayer?.pause()
+                        1
+                    } else {
+                        2
+                    }
+                }
+
                 val newPosExact = (initialSeek + diff).coerceIn(0f, duration)
                 val newPos = newPosExact.roundToInt()
                 val newDiff = (newPosExact - initialSeek).roundToInt()
 
-                exoPlayer?.seekTo((newPosExact * 1000).toLong())
+                val targetMs = (newPosExact * 1000f).toLong()
+                pendingGestureSeekMs = targetMs
+                val now = SystemClock.uptimeMillis()
+                if (now - lastPreviewSeekTimeMs >= PREVIEW_SEEK_THROTTLE_MS) {
+                    lastPreviewSeekTimeMs = now
+                    exoPlayer?.seekTo(targetMs)
+                }
                 updatePlaybackPos(newPos)
 
                 val posText = Utils.prettyTime(newPos)
@@ -2318,18 +2371,29 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 gestureTextView.text = getString(R.string.ui_brightness, newBrightPercent)
             }
             PropertyChange.Finalize -> {
-                if (pausedForSeek == 1)
-                    player.paused = false
+                if (pendingGestureSeekMs >= 0L) {
+                    exoPlayer?.seekTo(pendingGestureSeekMs)
+                    pendingGestureSeekMs = -1L
+                }
+                if (pausedForSeek == 1) {
+                    exoPlayer?.play()
+                }
+                pausedForSeek = 0
                 gestureTextView.visibility = View.GONE
             }
 
             /* Tap gestures */
             PropertyChange.SeekFixed -> {
-                val seekTime = diff * 10f
-                val newPos = psc.positionSec + seekTime.toInt() // only for display
-                MPVLib.command(arrayOf("seek", seekTime.toString(), "relative"))
+                val player = exoPlayer ?: return
+                val durMs = player.duration
+                if (durMs <= 0L) return
+                val deltaMs = (diff * 10_000f).toLong()
+                val targetMs = (player.currentPosition + deltaMs).coerceIn(0L, durMs)
+                player.seekTo(targetMs)
+                val newPos = (targetMs / 1000L).toInt()
+                updatePlaybackPos(newPos)
 
-                val diffText = Utils.prettyTime(seekTime.toInt(), true)
+                val diffText = Utils.prettyTime((deltaMs / 1000L).toInt(), true)
                 gestureTextView.text = getString(R.string.ui_seek_distance, Utils.prettyTime(newPos), diffText)
                 fadeGestureText()
             }
@@ -2358,5 +2422,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         private const val STREAM_TYPE = AudioManager.STREAM_MUSIC
         // precision used by seekbar (1/s)
         private const val SEEK_BAR_PRECISION = 2
+        // throttle live preview seeks during drag to avoid flooding hardware MediaCodec
+        private const val PREVIEW_SEEK_THROTTLE_MS = 90L
     }
 }
