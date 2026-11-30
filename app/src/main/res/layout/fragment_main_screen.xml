@@ -8,44 +8,141 @@
     android:orientation="vertical">
 
     <!-- Top Header Toolbar -->
-    <RelativeLayout
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingHorizontal="16dp"
         android:paddingTop="16dp"
         android:paddingBottom="12dp">
 
-        <TextView
-            android:id="@+id/headerTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentStart="true"
-            android:layout_centerVertical="true"
-            android:text="@string/mpv_activity"
-            android:textColor="@color/text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+        <RelativeLayout
+            android:id="@+id/normalHeaderBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
+            <TextView
+                android:id="@+id/headerTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:letterSpacing="-0.01"
+                android:text="@string/mpv_activity"
+                android:textColor="@color/text_primary"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/scanVideosBtn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:minWidth="38dp"
+                    android:layout_marginEnd="8dp"
+                    android:paddingHorizontal="9dp"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:background="@drawable/bg_modular_button"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:animateLayoutChanges="true"
+                    android:contentDescription="@string/action_scan_videos">
+
+                    <ImageView
+                        android:id="@+id/scanIcon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:contentDescription="@null"
+                        app:srcCompat="@drawable/ic_refresh_24dp"
+                        app:tint="@color/text_secondary" />
+
+                    <TextView
+                        android:id="@+id/scanPercentText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFeatureSettings="tnum"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        tools:text="100%" />
+
+                </LinearLayout>
+
+                <ImageButton
+                    android:id="@+id/settingsBtn"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:padding="7dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/action_settings"
+                    app:srcCompat="@drawable/round_settings_24"
+                    app:tint="@color/text_secondary" />
+
+            </LinearLayout>
+
+        </RelativeLayout>
+
+        <!-- Multi-Selection Header Bar -->
+        <RelativeLayout
+            android:id="@+id/selectionHeaderBar"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:orientation="horizontal">
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/closeSelectionBtn"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_modular_button"
+                    android:contentDescription="@string/action_close_selection"
+                    android:padding="8dp"
+                    app:srcCompat="@drawable/ic_close_24dp"
+                    app:tint="@color/text_primary" />
+
+                <TextView
+                    android:id="@+id/selectionCountText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:fontFeatureSettings="tnum"
+                    android:textColor="@color/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    tools:text="3 seleccionados" />
+
+            </LinearLayout>
 
             <ImageButton
-                android:id="@+id/settingsBtn"
+                android:id="@+id/selectAllBtn"
                 android:layout_width="38dp"
                 android:layout_height="38dp"
-                android:padding="7dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/action_settings"
-                app:srcCompat="@drawable/round_settings_24"
-                app:tint="@color/text_secondary" />
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:background="@drawable/bg_modular_button"
+                android:contentDescription="@string/action_select_all"
+                android:padding="8dp"
+                app:srcCompat="@drawable/ic_select_all_24dp"
+                app:tint="@color/text_primary" />
 
-        </LinearLayout>
+        </RelativeLayout>
 
-    </RelativeLayout>
+    </FrameLayout>
 
     <!-- Folder Filter Horizontal Scroll -->
     <HorizontalScrollView
@@ -61,6 +158,8 @@
             android:id="@+id/folderChipGroup"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            app:chipSpacingHorizontal="8dp"
+            app:selectionRequired="true"
             app:singleLine="true"
             app:singleSelection="true">
 
@@ -71,8 +170,11 @@
                 android:layout_height="wrap_content"
                 android:checked="true"
                 android:text="Todos los videos"
-                android:textColor="@color/text_primary"
-                app:chipBackgroundColor="@color/gunmetal_elevated" />
+                android:textColor="@color/chip_folder_text"
+                app:chipBackgroundColor="@color/chip_folder_bg"
+                app:chipCornerRadius="18dp"
+                app:chipStrokeColor="@color/chip_folder_stroke"
+                app:chipStrokeWidth="1dp" />
 
         </com.google.android.material.chip.ChipGroup>
 
@@ -90,7 +192,9 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:padding="8dp"
+            android:paddingHorizontal="8dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="84dp"
             android:scrollbars="vertical"
             tools:listitem="@layout/item_video_grid" />
 
@@ -152,6 +256,163 @@
                 android:backgroundTint="@color/gunmetal_elevated"
                 android:textColor="@color/text_primary"
                 android:text="Conceder Permiso" />
+
+        </LinearLayout>
+
+        <!-- In-App Green Scan Completed Alert -->
+        <LinearLayout
+            android:id="@+id/scanCompleteAlert"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginHorizontal="24dp"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_scan_alert_green"
+            android:elevation="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                app:srcCompat="@drawable/ic_check_circle_24dp"
+                app:tint="@android:color/white" />
+
+            <TextView
+                android:id="@+id/scanCompleteAlertText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="@string/scan_completed"
+                android:textColor="@android:color/white"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+        </LinearLayout>
+
+        <!-- Floating Multi-Selection Action Capsule -->
+        <LinearLayout
+            android:id="@+id/selectionActionBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_player_capsule"
+            android:elevation="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="6dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:id="@+id/playSelectedBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    app:srcCompat="@drawable/round_play_arrow_24"
+                    app:tint="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/btn_play"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="22dp"
+                android:layout_marginHorizontal="2dp"
+                android:background="#2EFFFFFF" />
+
+            <LinearLayout
+                android:id="@+id/shareSelectedBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    app:srcCompat="@drawable/ic_share_24dp"
+                    app:tint="@color/text_primary" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/action_share"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="22dp"
+                android:layout_marginHorizontal="2dp"
+                android:background="#2EFFFFFF" />
+
+            <LinearLayout
+                android:id="@+id/deleteSelectedBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@null"
+                    app:srcCompat="@drawable/ic_delete_24dp"
+                    app:tint="#F87171" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/action_delete"
+                    android:textColor="#F87171"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+            </LinearLayout>
 
         </LinearLayout>
 

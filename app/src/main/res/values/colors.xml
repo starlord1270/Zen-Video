@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Paleta Negro Mate Pólvora (Matte Gunmetal / Charcoal) -->
-    <color name="gunmetal_bg">#0F0F12</color>
-    <color name="gunmetal_card">#18181C</color>
+    <color name="gunmetal_bg">#09090B</color>
+    <color name="gunmetal_card">#18181E</color>
     <color name="gunmetal_elevated">#24242A</color>
     <color name="gunmetal_border">#2E2E36</color>
+    <color name="gunmetal_card_stroke">#22FFFFFF</color>
     
     <item name="primary" type="color">#18181C</item>
     <item name="primary_dark" type="color">#0F0F12</item>

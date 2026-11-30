@@ -43,4 +43,18 @@ data class VideoItem(
     fun getResolutionString(): String {
         return if (width > 0 && height > 0) "${width}x${height}" else ""
     }
+
+    fun getQualityBadge(): String {
+        if (width <= 0 || height <= 0) return ""
+        val maxDim = maxOf(width, height)
+        val minDim = minOf(width, height)
+        return when {
+            maxDim >= 3840 || minDim >= 2160 -> "4K"
+            maxDim >= 2560 || minDim >= 1440 -> "2K"
+            maxDim >= 1920 || minDim >= 1080 -> "1080p"
+            maxDim >= 1280 || minDim >= 720 -> "720p"
+            maxDim >= 854 || minDim >= 480 -> "480p"
+            else -> "${minDim}p"
+        }
+    }
 }

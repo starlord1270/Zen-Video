@@ -72,6 +72,14 @@
 
     <string name="action_share">Compartir</string>
     <string name="action_delete">Eliminar</string>
+    <string name="action_scan_videos">Escanear videos</string>
+    <string name="scan_completed">Escaneo completado</string>
+    <string name="action_select_all">Seleccionar todo</string>
+    <string name="action_close_selection">Salir de selección</string>
+    <string name="selection_count_single">1 seleccionado</string>
+    <string name="selection_count_plural">%d seleccionados</string>
+    <string name="action_queue">Cola de reproducción</string>
+    <string name="autoplay_label">Autoplay</string>
 
     <!-- Strings related to Settings -->
     <string name="pref_header_general">General</string>

@@ -23,6 +23,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.util.Log
 import android.media.AudioManager
@@ -38,6 +39,7 @@ import android.view.*
 import android.view.ViewGroup.MarginLayoutParams
 import android.widget.Button
 import android.widget.SeekBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.annotation.DrawableRes
@@ -138,6 +140,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
 
         override fun run() {
+            binding.topScrimView.animate().alpha(0f).setDuration(CONTROLS_FADE_DURATION)
+            binding.bottomScrimView.animate().alpha(0f).setDuration(CONTROLS_FADE_DURATION)
             binding.topControls.animate().alpha(0f).setDuration(CONTROLS_FADE_DURATION)
             binding.centerPlayBtn?.animate()?.alpha(0f)?.setDuration(CONTROLS_FADE_DURATION)
             binding.controls.animate().alpha(0f).setDuration(CONTROLS_FADE_DURATION).setListener(listener)
@@ -211,6 +215,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             topAspectBtn.setOnLongClickListener { pickAspectRatio(pauseForDialog()); true }
             topLockBtn.setOnClickListener { lockUI() }
             topPiPBtn.setOnClickListener { goIntoPiP() }
+            topQueueBtn.setOnClickListener { openPlaylistMenu(pauseForDialog()) }
             topMenuBtn.setOnClickListener { openTopMenu() }
             unlockBtn.setOnClickListener { unlockUI() }
             playbackDurationTxt.setOnClickListener {
@@ -313,7 +318,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             return
         }
 
-        initExoPlayer(filepath)
+        setupQueueFromIntent(intent, filepath)
+        initExoPlayer(playbackQueue.getOrNull(queueIndex)?.filepath ?: filepath)
+        updatePlaylistButtons()
 
         mediaSession = initMediaSession()
         updateMediaSession()
@@ -400,16 +407,12 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
 
         if (!activityIsForeground && didResumeBackgroundPlayback) {
-            if (this.newIntentReplace) {
-                MPVLib.command(arrayOf("loadfile", filepath, "replace"))
-                showToast(getString(R.string.notice_file_play))
-            } else {
-                MPVLib.command(arrayOf("loadfile", filepath, "append"))
-                showToast(getString(R.string.notice_file_appended))
-            }
+            setupQueueFromIntent(intent, filepath)
+            loadQueueItem(queueIndex)
             moveTaskToBack(true)
         } else {
-            MPVLib.command(arrayOf("loadfile", filepath))
+            setupQueueFromIntent(intent, filepath)
+            loadQueueItem(queueIndex)
         }
     }
 
@@ -757,16 +760,22 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         // remove all callbacks that were to be run for fading
         fadeHandler.removeCallbacks(fadeRunnable)
+        binding.topScrimView.animate().cancel()
+        binding.bottomScrimView.animate().cancel()
         binding.controls.animate().cancel()
         binding.topControls.animate().cancel()
         binding.centerPlayBtn?.animate()?.cancel()
 
         // reset controls alpha to be visible
+        binding.topScrimView.alpha = 1f
+        binding.bottomScrimView.alpha = 1f
         binding.controls.alpha = 1f
         binding.topControls.alpha = 1f
         binding.centerPlayBtn?.alpha = 1f
 
         if (binding.controls.visibility != View.VISIBLE) {
+            binding.topScrimView.visibility = View.VISIBLE
+            binding.bottomScrimView.visibility = View.VISIBLE
             binding.controls.visibility = View.VISIBLE
             binding.topControls.visibility = View.VISIBLE
             binding.centerPlayBtn?.visibility = View.VISIBLE
@@ -791,6 +800,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
             return
         // use GONE here instead of INVISIBLE (which makes more sense) because of Android bug with surface views
         // see http://stackoverflow.com/a/12655713/2606891
+        binding.topScrimView.visibility = View.GONE
+        binding.bottomScrimView.visibility = View.GONE
         binding.controls.visibility = View.GONE
         binding.topControls.visibility = View.GONE
         binding.centerPlayBtn?.visibility = View.GONE
@@ -1044,16 +1055,11 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         // Adjust control margins
         binding.controls.updateLayoutParams<MarginLayoutParams> {
-            bottomMargin = if (!controlsAtBottom) {
-                Utils.convertDp(this@MPVActivity, 60f)
-            } else {
-                0
-            }
-            leftMargin = if (!controlsAtBottom) {
-                Utils.convertDp(this@MPVActivity, if (isLandscape) 60f else 24f)
-            } else {
-                0
-            }
+            bottomMargin = Utils.convertDp(this@MPVActivity, if (!controlsAtBottom) 60f else 16f)
+            leftMargin = Utils.convertDp(
+                this@MPVActivity,
+                if (!controlsAtBottom) (if (isLandscape) 60f else 24f) else 16f
+            )
             rightMargin = leftMargin
         }
     }
@@ -1079,8 +1085,23 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
-    private fun playlistPrev() = MPVLib.command(arrayOf("playlist-prev"))
-    private fun playlistNext() = MPVLib.command(arrayOf("playlist-next"))
+    private fun playlistPrev() {
+        if (playbackQueue.size > 1 && queueIndex > 0) {
+            loadQueueItem(queueIndex - 1)
+        } else if ((exoPlayer?.currentPosition ?: 0L) > 3000L) {
+            exoPlayer?.seekTo(0L)
+        } else if (playbackQueue.size > 1) {
+            showToast("Primer video de la cola")
+        }
+    }
+
+    private fun playlistNext() {
+        if (playbackQueue.size > 1 && queueIndex < playbackQueue.lastIndex) {
+            loadQueueItem(queueIndex + 1)
+        } else if (playbackQueue.size > 1) {
+            showToast("Último video de la cola")
+        }
+    }
 
     private fun showToast(msg: String, cancel: Boolean = false) {
         if (cancel)
@@ -1275,7 +1296,103 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     private fun openPlaylistMenu(restore: StateRestoreCallback) {
-        showToast("Lista de reproducción")
+        if (playbackQueue.isEmpty()) {
+            showToast("Sin cola activa")
+            restore()
+            return
+        }
+
+        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_video_queue, null)
+        val subtitleText = dialogView.findViewById<TextView>(R.id.queueSubtitleText)
+        val autoplayToggleBtn = dialogView.findViewById<View>(R.id.autoplayToggleBtn)
+        val autoplayStatusText = dialogView.findViewById<TextView>(R.id.autoplayStatusText)
+        val queueRecyclerView = dialogView.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.queueRecyclerView)
+
+        subtitleText.text = "${queueIndex + 1} de ${playbackQueue.size} videos"
+
+        fun updateAutoplayLabel() {
+            autoplayStatusText.text = if (autoplayEnabled) "ON" else "OFF"
+            autoplayStatusText.setTextColor(
+                if (autoplayEnabled) Color.parseColor("#4ADE80") else Color.parseColor("#94A3B8")
+            )
+        }
+        updateAutoplayLabel()
+
+        autoplayToggleBtn.setOnClickListener {
+            autoplayEnabled = !autoplayEnabled
+            getDefaultSharedPreferences(applicationContext).edit()
+                .putBoolean("autoplay_next", autoplayEnabled)
+                .apply()
+            updateAutoplayLabel()
+            showToast(if (autoplayEnabled) "Autoplay activado" else "Autoplay desactivado")
+        }
+
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(
+            this,
+            R.style.CustomMaterialAlertDialog
+        )
+            .setView(dialogView)
+            .setOnDismissListener { restore() }
+            .create()
+
+        queueRecyclerView.adapter = VideoQueueAdapter(playbackQueue, queueIndex) { pickedIndex ->
+            if (pickedIndex != queueIndex) {
+                loadQueueItem(pickedIndex)
+            }
+            dialog.dismiss()
+        }
+        queueRecyclerView.scrollToPosition(queueIndex)
+
+        dialog.show()
+    }
+
+    private class VideoQueueAdapter(
+        private val items: List<QueueEntry>,
+        private val activeIndex: Int,
+        private val onPick: (Int) -> Unit
+    ) : androidx.recyclerview.widget.RecyclerView.Adapter<VideoQueueAdapter.QueueViewHolder>() {
+
+        class QueueViewHolder(view: View) : androidx.recyclerview.widget.RecyclerView.ViewHolder(view) {
+            val root: View = view.findViewById(R.id.queueItemRoot)
+            val playingIcon: android.widget.ImageView = view.findViewById(R.id.queuePlayingIcon)
+            val indexText: TextView = view.findViewById(R.id.queueIndexText)
+            val titleText: TextView = view.findViewById(R.id.queueTitleText)
+            val durationText: TextView = view.findViewById(R.id.queueDurationText)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): QueueViewHolder {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_video_queue, parent, false)
+            return QueueViewHolder(v)
+        }
+
+        override fun onBindViewHolder(holder: QueueViewHolder, position: Int) {
+            val entry = items[position]
+            val isActive = position == activeIndex
+            holder.titleText.text = entry.title
+            holder.durationText.text = entry.durationText
+            holder.indexText.text = "${position + 1}"
+
+            if (isActive) {
+                holder.root.setBackgroundResource(R.drawable.bg_queue_item_active)
+                holder.playingIcon.visibility = View.VISIBLE
+                holder.indexText.visibility = View.GONE
+                holder.titleText.setTypeface(holder.titleText.typeface, android.graphics.Typeface.BOLD)
+            } else {
+                holder.root.background = null
+                holder.playingIcon.visibility = View.GONE
+                holder.indexText.visibility = View.VISIBLE
+                holder.titleText.setTypeface(holder.titleText.typeface, android.graphics.Typeface.NORMAL)
+            }
+
+            holder.root.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos != androidx.recyclerview.widget.RecyclerView.NO_POSITION) {
+                    onPick(pos)
+                }
+            }
+        }
+
+        override fun getItemCount(): Int = items.size
     }
 
     private fun pickDecoder() {
@@ -1525,6 +1642,9 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     private var currentDecoderMode = 0 // 0 = HW, 1 = HW+, 2 = SW
     private var currentSpeedIndex = 0
     private val speedOptions = arrayOf(1.0f, 1.25f, 1.5f, 2.0f, 0.5f, 0.75f)
+    private var playbackQueue: List<QueueEntry> = emptyList()
+    private var queueIndex: Int = 0
+    private var autoplayEnabled: Boolean = true
 
     private val exoProgressHandler = Handler(Looper.getMainLooper())
     private val exoProgressRunnable = object : Runnable {
@@ -1544,15 +1664,61 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
     }
 
-    private fun initExoPlayer(filepath: String) {
-        val uri = if (filepath.startsWith("content://") || filepath.startsWith("file://")) {
+    private fun setupQueueFromIntent(intent: Intent, fallbackPath: String) {
+        autoplayEnabled = getDefaultSharedPreferences(applicationContext).getBoolean("autoplay_next", true)
+        val useQueue = intent.getBooleanExtra("use_queue", false)
+        if (useQueue && PlaybackQueueStore.items.isNotEmpty()) {
+            playbackQueue = PlaybackQueueStore.items
+            queueIndex = PlaybackQueueStore.startIndex.coerceIn(0, playbackQueue.lastIndex)
+        } else {
+            val title = Uri.parse(fallbackPath).lastPathSegment ?: "Video"
+            playbackQueue = listOf(QueueEntry(fallbackPath, title, ""))
+            queueIndex = 0
+        }
+    }
+
+    private fun resolveMediaUri(filepath: String): Uri {
+        return if (filepath.startsWith("content://") || filepath.startsWith("file://")) {
             Uri.parse(filepath)
         } else {
             Uri.fromFile(File(filepath))
         }
+    }
+
+    private fun loadQueueItem(index: Int) {
+        if (index !in playbackQueue.indices) return
+        savePosition()
+        queueIndex = index
+        val entry = playbackQueue[index]
+        val filepath = entry.filepath
+        currentVideoPath = filepath
+
+        exoDurationSec = 0
+        exoPositionSec = 0
+        updatePlaybackPos(0)
+        updatePlaybackDuration(0)
+
+        binding.fullTitleTextView.text = entry.title.ifEmpty { Uri.parse(filepath).lastPathSegment ?: "Video" }
+
+        val savedPosMs = if (shouldSavePosition) getSavedPosition(filepath) else 0L
+        exoPlayer?.apply {
+            setMediaItem(MediaItem.fromUri(resolveMediaUri(filepath)))
+            if (savedPosMs > 2000L) {
+                seekTo(savedPosMs)
+            }
+            prepare()
+            playWhenReady = true
+            playbackParameters = PlaybackParameters(speedOptions[currentSpeedIndex])
+        }
+        updatePlaylistButtons()
+    }
+
+    private fun initExoPlayer(filepath: String) {
+        val uri = resolveMediaUri(filepath)
 
         currentVideoPath = filepath
         val savedPosMs = if (shouldSavePosition) getSavedPosition(filepath) else 0L
+        val activeEntry = playbackQueue.getOrNull(queueIndex)
 
         exoPlayer = ExoPlayer.Builder(this).build().apply {
             addListener(object : Player.Listener {
@@ -1564,8 +1730,14 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                             updatePlaybackDuration(exoDurationSec)
                         }
                     } else if (playbackState == Player.STATE_ENDED) {
-                        updatePlaybackStatus(true)
-                        clearSavedPosition(filepath)
+                        clearSavedPosition(currentVideoPath)
+                        if (autoplayEnabled && playbackQueue.size > 1 && queueIndex < playbackQueue.lastIndex) {
+                            val nextEntry = playbackQueue[queueIndex + 1]
+                            showToast("Siguiente: ${nextEntry.title}")
+                            loadQueueItem(queueIndex + 1)
+                        } else {
+                            updatePlaybackStatus(true)
+                        }
                     }
                 }
 
@@ -1583,7 +1755,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
         }
 
         binding.player.player = exoPlayer
-        binding.fullTitleTextView.text = Uri.parse(filepath).lastPathSegment ?: "Video"
+        binding.fullTitleTextView.text = activeEntry?.title?.ifEmpty { null }
+            ?: (Uri.parse(filepath).lastPathSegment ?: "Video")
         binding.cycleDecoderBtn.text = "HW"
         binding.cycleSpeedBtn.text = "1.00X"
 
@@ -1764,7 +1937,7 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     private fun updatePlaybackStatus(paused: Boolean) {
-        val r = if (paused) R.drawable.ic_play_arrow_black_24dp else R.drawable.ic_pause_black_24dp
+        val r = if (paused) R.drawable.round_play_arrow_24 else R.drawable.round_pause_24
         binding.playBtn.setImageResource(r)
         binding.centerPlayBtn?.setImageResource(r)
 
@@ -1789,10 +1962,10 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
     }
 
     private fun updatePlaylistButtons() {
-        val plCount = psc.playlistCount
-        val plPos = psc.playlistPos
+        val plCount = playbackQueue.size
+        val plPos = queueIndex
 
-        if (!useAudioUI && plCount == 1) {
+        if (!useAudioUI && plCount <= 1) {
             // use View.GONE so the buttons won't take up any space
             binding.prevBtn.visibility = View.GONE
             binding.nextBtn.visibility = View.GONE
@@ -1803,8 +1976,8 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
 
         val g = ContextCompat.getColor(this, R.color.tint_disabled)
         val w = ContextCompat.getColor(this, R.color.tint_normal)
-        binding.prevBtn.imageTintList = ColorStateList.valueOf(if (plPos == 0) g else w)
-        binding.nextBtn.imageTintList = ColorStateList.valueOf(if (plPos == plCount-1) g else w)
+        binding.prevBtn.imageTintList = ColorStateList.valueOf(if (plPos <= 0) g else w)
+        binding.nextBtn.imageTintList = ColorStateList.valueOf(if (plPos >= plCount - 1) g else w)
     }
 
     private fun updateOrientation(initial: Boolean = false) {
