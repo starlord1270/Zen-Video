@@ -1,27 +1,32 @@
 package `is`.xyz.mpv
 
 import `is`.xyz.mpv.models.VideoItem
+import android.content.Context
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.media.ThumbnailUtils
 import android.os.Build
+import android.provider.MediaStore
+import android.util.LruCache
 import android.util.Size
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.provider.MediaStore
-
-import android.content.Context
-import android.widget.FrameLayout
-import android.widget.ProgressBar
-import androidx.core.content.ContextCompat
-import com.google.android.material.card.MaterialCardView
+import java.io.File
 
 class VideoGridAdapter(
     private var videoList: List<VideoItem>,
@@ -29,7 +34,17 @@ class VideoGridAdapter(
     private val onVideoLongClick: (VideoItem) -> Unit
 ) : RecyclerView.Adapter<VideoGridAdapter.VideoViewHolder>() {
 
-    private val adapterScope = CoroutineScope(Dispatchers.Main + Job())
+    private val adapterScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(3)
+    private val maxCacheKb = ((Runtime.getRuntime().maxMemory() / 1024L) / 8L)
+        .toInt()
+        .coerceIn(8 * 1024, 32 * 1024)
+    private val thumbnailCache = object : LruCache<String, Bitmap>(maxCacheKb) {
+        override fun sizeOf(key: String, value: Bitmap): Int {
+            return (value.allocationByteCount / 1024).coerceAtLeast(1)
+        }
+    }
+
     private val selectedKeys = LinkedHashSet<String>()
     var isSelectionMode: Boolean = false
         private set
@@ -46,6 +61,7 @@ class VideoGridAdapter(
         val detailsText: TextView = itemView.findViewById(R.id.detailsText)
         val videoProgressBar: ProgressBar = itemView.findViewById(R.id.videoProgressBar)
         var thumbnailJob: Job? = null
+        var boundThumbnailKey: String? = null
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VideoViewHolder {
@@ -91,19 +107,32 @@ class VideoGridAdapter(
             holder.videoProgressBar.visibility = View.GONE
         }
 
-        // Reset thumbnail image placeholder
-        holder.thumbnailImage.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        holder.thumbnailImage.alpha = 0.35f
-        holder.thumbnailImage.setImageResource(R.drawable.ic_file_open_48dp)
+        // Load thumbnail from LruCache or asynchronously with fallbacks
+        val cacheKey = video.thumbnailCacheKey()
+        holder.boundThumbnailKey = cacheKey
         holder.thumbnailJob?.cancel()
 
-        // Load thumbnail asynchronously
-        holder.thumbnailJob = adapterScope.launch {
-            val bitmap = loadThumbnail(holder.itemView.context, video)
-            if (bitmap != null) {
-                holder.thumbnailImage.scaleType = ImageView.ScaleType.CENTER_CROP
-                holder.thumbnailImage.alpha = 1.0f
-                holder.thumbnailImage.setImageBitmap(bitmap)
+        val cached = thumbnailCache.get(cacheKey)
+        if (cached != null && !cached.isRecycled) {
+            holder.thumbnailImage.scaleType = ImageView.ScaleType.CENTER_CROP
+            holder.thumbnailImage.alpha = 1.0f
+            holder.thumbnailImage.setImageBitmap(cached)
+        } else {
+            holder.thumbnailImage.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            holder.thumbnailImage.alpha = 0.35f
+            holder.thumbnailImage.setImageResource(R.drawable.ic_file_open_48dp)
+
+            val appContext = holder.itemView.context.applicationContext
+            holder.thumbnailJob = adapterScope.launch {
+                val bitmap = loadThumbnail(appContext, video)
+                if (bitmap != null) {
+                    thumbnailCache.put(cacheKey, bitmap)
+                    if (isActive && holder.boundThumbnailKey == cacheKey) {
+                        holder.thumbnailImage.scaleType = ImageView.ScaleType.CENTER_CROP
+                        holder.thumbnailImage.alpha = 1.0f
+                        holder.thumbnailImage.setImageBitmap(bitmap)
+                    }
+                }
             }
         }
 
@@ -201,23 +230,93 @@ class VideoGridAdapter(
 
     private fun VideoItem.selectionKey(): String = "$id|$filepath"
 
-    private suspend fun loadThumbnail(context: android.content.Context, video: VideoItem): Bitmap? {
-        return withContext(Dispatchers.IO) {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    context.contentResolver.loadThumbnail(video.uri, Size(320, 240), null)
-                } else {
-                    @Suppress("DEPRECATION")
-                    MediaStore.Video.Thumbnails.getThumbnail(
-                        context.contentResolver,
-                        video.id,
-                        MediaStore.Video.Thumbnails.MINI_KIND,
-                        null
-                    )
+    private fun VideoItem.thumbnailCacheKey(): String = "$id|$filepath|$dateModified"
+
+    private suspend fun loadThumbnail(context: Context, video: VideoItem): Bitmap? {
+        return withContext(thumbnailDispatcher) {
+            // 1. Primary: MediaStore / ContentResolver thumbnail (for indexed content:// items)
+            if (video.uri.scheme == "content" && video.id > 0L) {
+                try {
+                    val mediaStoreThumb = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        context.contentResolver.loadThumbnail(video.uri, Size(360, 270), null)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        MediaStore.Video.Thumbnails.getThumbnail(
+                            context.contentResolver,
+                            video.id,
+                            MediaStore.Video.Thumbnails.MINI_KIND,
+                            null
+                        )
+                    }
+                    if (mediaStoreThumb != null) return@withContext mediaStoreThumb
+                } catch (_: Exception) {
                 }
-            } catch (e: Exception) {
-                null
             }
+
+            // 2. Fallback: Direct frame extraction with MediaMetadataRetriever
+            val retriever = MediaMetadataRetriever()
+            try {
+                val hasLocalFile = video.filepath.isNotEmpty() &&
+                    !video.filepath.startsWith("content://") &&
+                    File(video.filepath).exists()
+                if (hasLocalFile) {
+                    retriever.setDataSource(video.filepath)
+                } else {
+                    retriever.setDataSource(context, video.uri)
+                }
+
+                val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                    retriever.getScaledFrameAtTime(
+                        -1L,
+                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        360,
+                        270
+                    )
+                } else {
+                    retriever.getFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { raw ->
+                        scaleDownBitmap(raw, 360)
+                    }
+                }
+                if (frame != null) return@withContext frame
+            } catch (_: Exception) {
+            } finally {
+                try {
+                    retriever.release()
+                } catch (_: Exception) {
+                }
+            }
+
+            // 3. Final fallback: ThumbnailUtils for local file paths
+            if (video.filepath.isNotEmpty() && !video.filepath.startsWith("content://")) {
+                val file = File(video.filepath)
+                if (file.exists()) {
+                    try {
+                        return@withContext if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            ThumbnailUtils.createVideoThumbnail(file, Size(360, 270), null)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            ThumbnailUtils.createVideoThumbnail(
+                                video.filepath,
+                                MediaStore.Video.Thumbnails.MINI_KIND
+                            )
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+
+            null
         }
+    }
+
+    private fun scaleDownBitmap(bitmap: Bitmap, maxWidth: Int): Bitmap {
+        if (bitmap.width <= maxWidth) return bitmap
+        val ratio = maxWidth.toFloat() / bitmap.width.toFloat()
+        val targetHeight = (bitmap.height * ratio).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(bitmap, maxWidth, targetHeight, true)
+        if (scaled !== bitmap) {
+            bitmap.recycle()
+        }
+        return scaled
     }
 }
