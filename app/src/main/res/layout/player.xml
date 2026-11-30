@@ -105,6 +105,16 @@
                 android:orientation="horizontal"
                 android:weightSum="100">
 
+                <ImageButton
+                    android:id="@+id/prevBtn"
+                    style="?buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
+                    app:srcCompat="@drawable/round_skip_previous_24"
+                    app:tint="@color/tint_normal" />
+
                 <TextView
                     android:id="@+id/playbackPositionTxt"
                     android:layout_width="wrap_content"
@@ -134,6 +144,16 @@
                     android:textColor="@android:color/white"
                     tools:text="13:37" />
 
+                <ImageButton
+                    android:id="@+id/nextBtn"
+                    style="?buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="48dp"
+                    android:minHeight="48dp"
+                    app:srcCompat="@drawable/round_skip_next_24"
+                    app:tint="@color/tint_normal" />
+
             </LinearLayout>
 
             <LinearLayout
@@ -156,16 +176,6 @@
                     tools:text="HW+" />
 
                 <ImageButton
-                    android:id="@+id/prevBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="48dp"
-                    android:minHeight="48dp"
-                    app:srcCompat="@drawable/round_skip_previous_24"
-                    app:tint="@color/tint_normal" />
-
-                <ImageButton
                     android:id="@+id/playBtn"
                     style="?buttonBarButtonStyle"
                     android:layout_width="wrap_content"
@@ -175,16 +185,6 @@
                     android:textColor="@android:color/white"
                     app:tint="@color/tint_normal"
                     tools:src="@drawable/round_play_arrow_24" />
-
-                <ImageButton
-                    android:id="@+id/nextBtn"
-                    style="?buttonBarButtonStyle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="48dp"
-                    android:minHeight="48dp"
-                    app:srcCompat="@drawable/round_skip_next_24"
-                    app:tint="@color/tint_normal" />
 
                 <Button
                     android:id="@+id/cycleSpeedBtn"
