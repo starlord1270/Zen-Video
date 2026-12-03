@@ -7,8 +7,10 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -21,6 +23,21 @@ import kotlin.coroutines.resume
 class VideoRepository(private val context: Context) {
 
     companion object {
+        private const val TAG = "VideoRepository"
+
+        private val STANDARD_MEDIA_ROOTS = setOf(
+            "dcim", "pictures", "movies", "download", "downloads", "music", "android"
+        )
+
+        private val GENERIC_LEAF_DIRS = setOf(
+            "video", "videos", "audio", "download", "downloads",
+            "sent", "media", "files", "private", "output"
+        )
+
+        private val STORAGE_ROOT_PREFIX_REGEX = Regex(
+            "^/(?:storage/(?:emulated/\\d+|[^/]+)|mnt/(?:media_rw/[^/]+|sdcard)|sdcard)/+"
+        )
+
         private val VIDEO_EXTENSIONS = setOf(
             "264", "265", "266", "3g2", "3gp", "3gp2", "3gpp", "3gpp2",
             "asf", "av1", "avc", "avf", "avi", "divx", "dv", "evo", "evob",
@@ -34,10 +51,26 @@ class VideoRepository(private val context: Context) {
         )
     }
 
-    suspend fun getAllVideos(): List<VideoItem> = withContext(Dispatchers.IO) {
-        val videoList = mutableListOf<VideoItem>()
+    private data class RawVideoEntry(
+        val item: VideoItem,
+        val relativeFolder: String
+    )
 
-        val projection = arrayOf(
+    suspend fun getAllVideos(): List<VideoItem> = withContext(Dispatchers.IO) {
+        val storageRoots = collectStorageRoots()
+        val entries = queryMediaStoreEntries(storageRoots)
+        val resolved = resolveFolderNames(entries)
+        Log.d(
+            TAG,
+            "getAllVideos: count=${resolved.size}, folders=${resolved.map { it.folderName }.distinct().size}"
+        )
+        resolved
+    }
+
+    private fun queryMediaStoreEntries(storageRoots: List<File>): List<RawVideoEntry> {
+        val entries = mutableListOf<RawVideoEntry>()
+
+        val projectionList = mutableListOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.DATA,
@@ -48,6 +81,10 @@ class VideoRepository(private val context: Context) {
             MediaStore.Video.Media.DATE_MODIFIED,
             MediaStore.Video.Media.BUCKET_DISPLAY_NAME
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projectionList.add(MediaStore.Video.Media.RELATIVE_PATH)
+        }
+        val projection = projectionList.toTypedArray()
 
         val sortOrder = "${MediaStore.Video.Media.DATE_MODIFIED} DESC"
 
@@ -68,6 +105,11 @@ class VideoRepository(private val context: Context) {
                 val heightColumn = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT)
                 val dateColumn = cursor.getColumnIndex(MediaStore.Video.Media.DATE_MODIFIED)
                 val bucketColumn = cursor.getColumnIndex(MediaStore.Video.Media.BUCKET_DISPLAY_NAME)
+                val relPathColumn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+                } else {
+                    -1
+                }
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idColumn)
@@ -79,33 +121,43 @@ class VideoRepository(private val context: Context) {
                     val height = if (heightColumn >= 0) cursor.getInt(heightColumn) else 0
                     val dateModified = if (dateColumn >= 0) cursor.getLong(dateColumn) else 0L
                     val bucketName = if (bucketColumn >= 0) cursor.getString(bucketColumn) ?: "General" else "General"
+                    val relPathRaw = if (relPathColumn >= 0) cursor.getString(relPathColumn) else null
+
+                    val relativeFolder = extractRelativeFolder(
+                        relativePathRaw = relPathRaw,
+                        filePath = path,
+                        storageRoots = storageRoots
+                    )
 
                     val contentUri = ContentUris.withAppendedId(
                         MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
                         id
                     )
 
-                    videoList.add(
-                        VideoItem(
-                            id = id,
-                            title = name,
-                            filepath = if (path.isNotEmpty()) path else contentUri.toString(),
-                            uri = contentUri,
-                            durationMs = duration,
-                            sizeBytes = size,
-                            width = width,
-                            height = height,
-                            dateModified = dateModified,
-                            folderName = bucketName
+                    entries.add(
+                        RawVideoEntry(
+                            item = VideoItem(
+                                id = id,
+                                title = name,
+                                filepath = if (path.isNotEmpty()) path else contentUri.toString(),
+                                uri = contentUri,
+                                durationMs = duration,
+                                sizeBytes = size,
+                                width = width,
+                                height = height,
+                                dateModified = dateModified,
+                                folderName = bucketName
+                            ),
+                            relativeFolder = relativeFolder
                         )
                     )
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Failed querying MediaStore videos", e)
         }
 
-        videoList
+        return entries
     }
 
     suspend fun scanStorageAndGetVideos(onProgress: (Int) -> Unit): List<VideoItem> = withContext(Dispatchers.IO) {
@@ -120,17 +172,18 @@ class VideoRepository(private val context: Context) {
 
         onProgress(0)
 
-        val existingVideos = getAllVideos()
+        val storageRoots = collectStorageRoots()
+        val existingVideos = queryMediaStoreEntries(storageRoots)
         val existingPaths = HashSet<String>(existingVideos.size * 2)
-        for (video in existingVideos) {
-            if (!video.filepath.startsWith("content://")) {
-                existingPaths.add(video.filepath)
-                safeCanonicalPath(File(video.filepath))?.let { existingPaths.add(it) }
+        for (entry in existingVideos) {
+            val filepath = entry.item.filepath
+            if (!filepath.startsWith("content://")) {
+                existingPaths.add(filepath)
+                safeCanonicalPath(File(filepath))?.let { existingPaths.add(it) }
             }
         }
         reportProgress(5)
 
-        val storageRoots = collectStorageRoots()
         val topLevelDirs = mutableListOf<File>()
         val discoveredFiles = mutableListOf<File>()
         val visitedDirs = HashSet<String>()
@@ -230,17 +283,18 @@ class VideoRepository(private val context: Context) {
         }
         reportProgress(90)
 
-        val refreshedVideos = getAllVideos()
-        val refreshedPaths = HashSet<String>(refreshedVideos.size * 2)
-        for (video in refreshedVideos) {
-            if (!video.filepath.startsWith("content://")) {
-                refreshedPaths.add(video.filepath)
-                safeCanonicalPath(File(video.filepath))?.let { refreshedPaths.add(it) }
+        val refreshedEntries = queryMediaStoreEntries(storageRoots)
+        val refreshedPaths = HashSet<String>(refreshedEntries.size * 2)
+        for (entry in refreshedEntries) {
+            val filepath = entry.item.filepath
+            if (!filepath.startsWith("content://")) {
+                refreshedPaths.add(filepath)
+                safeCanonicalPath(File(filepath))?.let { refreshedPaths.add(it) }
             }
         }
         reportProgress(95)
 
-        val unindexedVideos = mutableListOf<VideoItem>()
+        val unindexedEntries = mutableListOf<RawVideoEntry>()
         var metadataReads = 0
         for (file in discoveredFiles) {
             val absPath = file.absolutePath
@@ -269,31 +323,144 @@ class VideoRepository(private val context: Context) {
                     }
                 }
 
-                unindexedVideos.add(
-                    VideoItem(
-                        id = -absPath.hashCode().toLong(),
-                        title = file.name,
-                        filepath = absPath,
-                        uri = Uri.fromFile(file),
-                        durationMs = durationMs,
-                        sizeBytes = file.length(),
-                        width = width,
-                        height = height,
-                        dateModified = file.lastModified() / 1000L,
-                        folderName = file.parentFile?.name ?: "General"
+                val relFolder = extractRelativeFolder(
+                    relativePathRaw = null,
+                    filePath = absPath,
+                    storageRoots = storageRoots
+                )
+                unindexedEntries.add(
+                    RawVideoEntry(
+                        item = VideoItem(
+                            id = -absPath.hashCode().toLong(),
+                            title = file.name,
+                            filepath = absPath,
+                            uri = Uri.fromFile(file),
+                            durationMs = durationMs,
+                            sizeBytes = file.length(),
+                            width = width,
+                            height = height,
+                            dateModified = file.lastModified() / 1000L,
+                            folderName = file.parentFile?.name ?: "General"
+                        ),
+                        relativeFolder = relFolder
                     )
                 )
             }
         }
 
-        val finalVideos = if (unindexedVideos.isEmpty()) {
-            refreshedVideos
+        val combinedEntries = if (unindexedEntries.isEmpty()) {
+            refreshedEntries
         } else {
-            (refreshedVideos + unindexedVideos).sortedByDescending { it.dateModified }
+            (refreshedEntries + unindexedEntries).sortedByDescending { it.item.dateModified }
         }
+        val finalVideos = resolveFolderNames(combinedEntries)
+
+        Log.d(
+            TAG,
+            "scanStorageAndGetVideos: roots=${storageRoots.size}, discovered=${discoveredFiles.size}, " +
+                "new=${newFiles.size}, unindexed=${unindexedEntries.size}, total=${finalVideos.size}"
+        )
 
         reportProgress(100)
         finalVideos
+    }
+
+    private fun extractRelativeFolder(
+        relativePathRaw: String?,
+        filePath: String,
+        storageRoots: List<File>
+    ): String {
+        val fromRelativeColumn = relativePathRaw
+            ?.trim()
+            ?.trim('/')
+            ?.takeIf { it.isNotEmpty() }
+        if (fromRelativeColumn != null) {
+            return fromRelativeColumn
+        }
+
+        val parentPath = File(filePath).parentFile?.absolutePath ?: return ""
+        val normalizedParent = parentPath.replace('\\', '/')
+
+        for (root in storageRoots) {
+            val rootPath = root.absolutePath.trimEnd('/')
+            if (normalizedParent == rootPath) {
+                return ""
+            }
+            if (normalizedParent.startsWith("$rootPath/")) {
+                return normalizedParent.substring(rootPath.length + 1).trim('/')
+            }
+        }
+
+        val stripped = STORAGE_ROOT_PREFIX_REGEX.replaceFirst(normalizedParent, "").trim('/')
+        if (stripped != normalizedParent.trim('/')) {
+            return stripped
+        }
+
+        return File(filePath).parentFile?.name ?: ""
+    }
+
+    private fun deriveFolderLabel(relativeFolder: String, fallbackBucket: String): String {
+        val segments = relativeFolder.split('/').filter { it.isNotBlank() }
+        if (segments.isEmpty()) {
+            return fallbackBucket.ifBlank { "General" }
+        }
+        if (segments.size == 1) {
+            return segments[0]
+        }
+
+        val first = segments.first()
+        val parent = segments[segments.size - 2]
+        val leaf = segments.last()
+
+        val isStandardRoot = first.lowercase(Locale.ROOT) in STANDARD_MEDIA_ROOTS
+        if (!isStandardRoot) {
+            return if (segments.size == 2 && leaf.contains(first, ignoreCase = true)) {
+                leaf
+            } else {
+                "$parent/$leaf"
+            }
+        }
+
+        val isGenericLeaf = leaf.lowercase(Locale.ROOT) in GENERIC_LEAF_DIRS
+        return if (segments.size == 2 && !isGenericLeaf) {
+            leaf
+        } else {
+            "$parent/$leaf"
+        }
+    }
+
+    private fun resolveFolderNames(entries: List<RawVideoEntry>): List<VideoItem> {
+        if (entries.isEmpty()) return emptyList()
+
+        val candidates = entries.map { entry ->
+            deriveFolderLabel(entry.relativeFolder, entry.item.folderName)
+        }.toMutableList()
+
+        // Disambiguate any label shared across different relative folder paths
+        val labelToFolders = HashMap<String, MutableSet<String>>()
+        for (i in entries.indices) {
+            val relKey = entries[i].relativeFolder.ifEmpty { entries[i].item.folderName }
+            labelToFolders.getOrPut(candidates[i]) { HashSet() }.add(relKey)
+        }
+
+        for (i in entries.indices) {
+            val label = candidates[i]
+            if ((labelToFolders[label]?.size ?: 0) > 1) {
+                val rel = entries[i].relativeFolder
+                if (rel.isNotEmpty()) {
+                    candidates[i] = rel
+                }
+            }
+        }
+
+        return entries.mapIndexed { index, entry ->
+            val resolvedName = candidates[index]
+            if (resolvedName == entry.item.folderName) {
+                entry.item
+            } else {
+                entry.item.copy(folderName = resolvedName)
+            }
+        }
     }
 
     private fun collectStorageRoots(): List<File> {

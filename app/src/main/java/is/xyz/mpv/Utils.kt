@@ -171,7 +171,12 @@ internal object Utils {
         File("/proc/mounts").forEachLine { line ->
             val path = line.split(' ')[1]
             if (path.startsWith("/proc") || path.startsWith("/sys") ||
-                path.startsWith("/dev") || path.startsWith("/apex")
+                path.startsWith("/dev") || path.startsWith("/apex") ||
+                path.startsWith("/vendor") || path.startsWith("/odm") ||
+                path.startsWith("/product") || path.startsWith("/system") ||
+                path.startsWith("/mnt/vendor") || path.startsWith("/mnt/product") ||
+                path.startsWith("/metadata") || path.startsWith("/linkerconfig") ||
+                path.startsWith("/cache") || path.startsWith("/data")
             )
                 return@forEachLine
             candidates.add(path)
